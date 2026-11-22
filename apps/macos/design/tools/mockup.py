@@ -623,26 +623,26 @@ class Glyph(Element):
 
 
 class Quiet(Element):
-    """A small text button inside a row, such as Manage…: secondary text, and under the pointer a
+    """A text button inside a row, such as Manage…, in the body size: secondary text, and under the pointer a
     capsule of its own, so it is plain which of the two a click reaches."""
 
     def __init__(self, title, hovered=False, color="secondary"):
         self.title, self.hovered, self.color = title, hovered, color
-        self.label = Text(title, "caption", "text" if hovered else color, fit=True)
+        self.label = Text(title, "body", "text" if hovered else color, fit=True)
 
     def intrinsic_width(self):
-        return text_width(self.title, 11) + 16
+        return text_width(self.title, 13) + 16
 
     def measure(self, width):
-        return 20
+        return 22
 
     def render(self, out, x, y, width):
         if self.hovered:
-            out.append(f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(width)}" height="20" rx="10" '
+            out.append(f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(width)}" height="22" rx="11" '
                        'style="fill:var(--text);opacity:.13"/>')
-        self.label.render(out, x + 8, y + (20 - self.label.line_height) / 2, width - 16)
+        self.label.render(out, x + 8, y + (22 - self.label.line_height) / 2, width - 16)
         if self.hovered:
-            Pointer.draw(out, x + width * 0.55, y + 11)
+            Pointer.draw(out, x + width * 0.55, y + 12)
 
 
 def Caption(text: str, color: str = "secondary") -> Text:

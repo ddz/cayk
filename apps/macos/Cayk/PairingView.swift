@@ -197,7 +197,6 @@ private struct TokenRow: View {
             .opacity(token.state == .unplugged ? 0.45 : 1)
             Spacer(minLength: 0)
             Text("Manage…")
-                .font(.caption)
                 .padding(.horizontal, 8)
                 .hidden()
         }
@@ -336,16 +335,15 @@ private struct RowButtonStyle: ButtonStyle {
     }
 }
 
-/// A small text button on or under a row, such as Manage…: secondary text, and under the pointer
+/// A text button on or under a row, such as Manage…, in the size of the footer's commands: secondary text, and under the pointer
 /// the text colour on a capsule.
 private struct QuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         HoverHighlight(shape: Capsule(), isPressed: configuration.isPressed, isYielding: false) { isHovered in
             configuration.label
-                .font(.caption)
                 .foregroundStyle(isHovered ? .primary : .secondary)
                 .padding(.horizontal, 8)
-                .frame(height: 20)
+                .frame(height: 22)
         }
     }
 }
