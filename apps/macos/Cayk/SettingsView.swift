@@ -121,7 +121,7 @@ private struct DisconnectSettingsView: View {
                 }
                 Text(
                     settings?.disconnectAfterMinutes == nil
-                        ? "A connected YubiKey stays connected until you disconnect it or the Mac sleeps."
+                        ? "Stays connected until you disconnect it or the Mac sleeps."
                         : "This long without ssh using it. Applies to every YubiKey."
                 )
                 .font(.caption)
@@ -152,7 +152,7 @@ private struct TouchSettingsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("A key that needs a touch signs once you touch its YubiKey. Its card in the menu says which program is asking. Cayk can also say so where you'll see it.")
+            Text("A key that needs a touch signs once you touch its YubiKey. Its row in the menu says which program is asking. Cayk can also say so where you'll see it.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
