@@ -76,7 +76,7 @@
 <text class="f text" font-size="13" text-anchor="start" x="74" y="299.1"><tspan x="74">Disconnect when sleeping</tspan></text>
 <text class="f text b" font-size="13" text-anchor="start" x="44" y="340.1"><tspan x="44">Touching</tspan></text>
 <rect class="group" x="44" y="350" width="380" height="112" rx="6"/>
-<text class="f secondary" font-size="11" text-anchor="start" x="54" y="370.1"><tspan x="54">A key that needs a touch signs once you touch its YubiKey. Its card in</tspan><tspan x="54" dy="14">the menu says which program is asking. Cayk can also say so where</tspan><tspan x="54" dy="14">you'll see it.</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="54" y="370.1"><tspan x="54">A key that needs a touch signs once you touch its YubiKey. Its row in</tspan><tspan x="54" dy="14">the menu says which program is asking. Cayk can also say so where</tspan><tspan x="54" dy="14">you'll see it.</tspan></text>
 <rect class="prom" x="54" y="411.5" width="14" height="14" rx="3.5"/>
 <path class="onaccent" d="M57.5 418.5 l2.8 2.8 l4.5 -5.6"/>
 <text class="f text" font-size="13" text-anchor="start" x="74" y="422.1"><tspan x="74">Show a panel on screen</tspan></text>

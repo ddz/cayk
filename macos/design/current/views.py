@@ -732,7 +732,7 @@ def settings(module_status, service):
             Checkbox("Disconnect when sleeping"),
         ], spacing=8)),
         GroupBox("Touching", VStack([
-            Caption("A key that needs a touch signs once you touch its YubiKey. Its card in the menu says which "
+            Caption("A key that needs a touch signs once you touch its YubiKey. Its row in the menu says which "
                     "program is asking. Cayk can also say so where you'll see it."),
             Checkbox("Show a panel on screen"),
             Checkbox("Send a notification", checked=False),
