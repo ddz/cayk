@@ -11,7 +11,8 @@ the viewer's light or dark appearance, and are meant to be embedded with `<img>`
 
 The elements mirror the SwiftUI the app uses, so a spec reads like the view it depicts: a
 `Window` holds a `VStack` of `GroupBox`es, each holding `Text`, `HStack`s of text and `Button`s,
-`Field`s, a `Grid` of status rows, and so on. Widths and paddings match the app's.
+`Field`s, a `Grid` of status rows, and so on. The menu bar panel is built from `Row`s, which
+can be drawn with the pointer over them. Widths and paddings match the app's.
 Text wraps with Helvetica's metrics as a stand-in for SF Pro, which is a little wider at small
 sizes, so lines are a touch conservative rather than overflowing.
 """
@@ -522,6 +523,127 @@ class Pre(Element):
 
 
 # Shorthands for the rows the views repeat.
+
+# The menu bar panel's rows, which highlight under the pointer.
+
+EDGE = 6    # The panel's padding: a highlight stops this far from the panel's edge.
+INSET = 8   # A row's own padding, so text sits 14 points in, where it is today.
+
+
+class Inset(Element):
+    """What is not a row, set in to line up with the rows' text."""
+
+    def __init__(self, child, by=INSET):
+        self.child, self.by = child, by
+
+    def measure(self, width):
+        return self.child.measure(width - 2 * self.by)
+
+    def render(self, out, x, y, width):
+        self.child.render(out, x + self.by, y, width - 2 * self.by)
+
+
+class Pointer(Element):
+    """The mouse pointer, drawn over whatever is hovered."""
+
+    @staticmethod
+    def draw(out, x, y):
+        out.append(f'<path transform="translate({fmt(x)} {fmt(y)})" d="M0 0 V15 L4 11.2 L6.6 17 L9 16 L6.4 10.4 H11.6 Z" '
+                   'fill="#000" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/>')
+
+
+class Row(Element):
+    """A clickable row. Under the pointer it has a rounded fill of the text colour at 10%."""
+
+    def __init__(self, child, hovered=False, pad_y=6, pointer=0.45):
+        self.child, self.hovered, self.pad_y, self.pointer = child, hovered, pad_y, pointer
+
+    def measure(self, width):
+        return self.child.measure(width - 2 * INSET) + 2 * self.pad_y
+
+    def render(self, out, x, y, width):
+        height = self.measure(width)
+        if self.hovered:
+            out.append(f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(width)}" height="{fmt(height)}" rx="7" '
+                       'style="fill:var(--text);opacity:.11"/>')
+        self.child.render(out, x + INSET, y + self.pad_y, width - 2 * INSET)
+        if self.hovered:
+            Pointer.draw(out, x + width * self.pointer, y + height / 2)
+
+
+class Dim(Element):
+    """Its child at the opacity of a disabled menu item."""
+
+    def __init__(self, child):
+        self.child = child
+
+    def intrinsic_width(self):
+        return self.child.intrinsic_width()
+
+    def measure(self, width):
+        return self.child.measure(width)
+
+    def render(self, out, x, y, width):
+        out.append('<g class="dis">')
+        self.child.render(out, x, y, width)
+        out.append("</g>")
+
+
+class Glyph(Element):
+    """The circle at the head of a row, as Control Center's rows have: filled with the accent
+    colour while the YubiKey is connected, grey otherwise. It holds a YubiKey, a warning sign, or a
+    spinner while a request is out."""
+
+    SIZE = 26
+
+    def __init__(self, state="off", symbol="key"):
+        self.state, self.symbol = state, symbol
+
+    def intrinsic_width(self):
+        return self.SIZE
+
+    def measure(self, width):
+        return self.SIZE
+
+    def render(self, out, x, y, width):
+        r = self.SIZE / 2
+        fill = "fill:var(--accent)" if self.state == "on" else "fill:var(--text);opacity:.12"
+        out.append(f'<circle cx="{fmt(x + r)}" cy="{fmt(y + r)}" r="{r}" style="{fill}"/>')
+        if self.symbol == "spinner":
+            Spinner(16).render(out, x + 5, y + 5, 16)
+        elif self.symbol == "warning":
+            Icon("exclamationmark.triangle", "orange", 15).render(out, x + 5.5, y + 4.5, 15)
+        else:
+            stroke = "var(--on-accent)" if self.state == "on" else "var(--text)"
+            # A YubiKey seen from above: the body, its touch contact, and the keyring hole.
+            out.append(f'<g transform="translate({fmt(x + 5)} {fmt(y + 5)})" fill="none" stroke-width="1.3" '
+                       f'style="stroke:{stroke}">'
+                       '<rect x="4.5" y="1.5" width="7" height="13" rx="2"/>'
+                       '<circle cx="8" cy="9" r="1.9"/><path d="M7 4.2h2" stroke-linecap="round"/></g>')
+
+
+class Quiet(Element):
+    """A small text button inside a row, such as Manage…: secondary text, and under the pointer a
+    capsule of its own, so it is plain which of the two a click reaches."""
+
+    def __init__(self, title, hovered=False, color="secondary"):
+        self.title, self.hovered, self.color = title, hovered, color
+        self.label = Text(title, "caption", "text" if hovered else color, fit=True)
+
+    def intrinsic_width(self):
+        return text_width(self.title, 11) + 16
+
+    def measure(self, width):
+        return 20
+
+    def render(self, out, x, y, width):
+        if self.hovered:
+            out.append(f'<rect x="{fmt(x)}" y="{fmt(y)}" width="{fmt(width)}" height="20" rx="10" '
+                       'style="fill:var(--text);opacity:.13"/>')
+        self.label.render(out, x + 8, y + (20 - self.label.line_height) / 2, width - 16)
+        if self.hovered:
+            Pointer.draw(out, x + width * 0.55, y + 11)
+
 
 def Caption(text: str, color: str = "secondary") -> Text:
     return Text(text, "caption", color)

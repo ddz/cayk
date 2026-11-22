@@ -107,7 +107,7 @@ launchctl print gui/$(id -u)/org.theta44.cayk.daemon
 
 | Path | Role |
 | --- | --- |
-| `Cayk/` | Menu bar app. Registers `caykd`, shows a card per YubiKey and pairs them through it, shows the touch prompt (`TouchModel`, `TouchPromptView`), shows and manages a YubiKey's keys (`KeysView`, `KeyDialogs`), installs the PKCS#11 module. `design/index.html` shows every view as built. |
+| `Cayk/` | Menu bar app. Registers `caykd`, shows a row per YubiKey and pairs them through it, shows the touch prompt (`TouchModel`, `TouchPromptView`), shows and manages a YubiKey's keys (`KeysView`, `KeyDialogs`), installs the PKCS#11 module. `design/index.html` shows every view as built. |
 | `design/` | Mockups of every view as SVG, rendered from `design/current/views.py` by `design/tools/mockup.py`, and `design/index.html`, which shows them. Proposed iterations go in `design/proposals/`; see `design/README.md`. |
 | `CaykDaemon/` | `caykd.app`, in `Contents/Library/LoginItems`. XPC listeners and the agent socket; the only target that links YubiKit. `AgentSupport.swift` adapts `KeyService` to the agent. |
 | `LaunchAgents/` | `caykd`'s launchd property list, copied to `Contents/Library/LaunchAgents`. |
@@ -259,7 +259,7 @@ copied as a resource.
   a new PIN on your YubiKey. Touch ID or enter your password to continue with Cayk.", with a Use
   Password… button. The Mac's password was used there, not Touch ID, and Recover succeeded.
 - **Connected and disconnected.** A YubiKey is disconnected until a key that needs its PIN is used, or
-  **Connect** is clicked on its card in the menu or in its Manage window. Connecting attests it, reads the stored PIN with
+  its row is clicked in the menu, or **Connect** is clicked in its Manage window. Connecting attests it, reads the stored PIN with
   Touch ID and sends VERIFY, then `caykd` keeps the connection open: the YubiKey stays verified, and no other app can reach it until it disconnects. Slots with a PIN
   policy of once then sign without Touch ID. Slots whose policy is always read the PIN and send VERIFY
   before every use; slots whose policy is never sign without connecting. A YubiKey disconnects after
@@ -352,8 +352,8 @@ copied as a resource.
   YubiKey's attested status, from connecting, pairing or the menu's first look, until it is
   unplugged: the menu shows it instead of attesting the YubiKey on every open. A remembered YubiKey
   that has a channel is asked to open it on each look, one handshake with no PIN, so a Security
-  Domain reset elsewhere while it stays plugged in shows on its card at once rather than when
-  Connect is clicked; one that no longer opens it is forgotten and read again, which reports why.
+  Domain reset elsewhere while it stays plugged in shows on its row in the menu at once rather than when
+  it is connected; one that no longer opens it is forgotten and read again, which reports why.
   The tests cover this for a paired and an owned YubiKey, and the paired case was seen on the
   YubiKey 5 Nano (serial 33924476) on 2026-11-22: after a second `ykman sd reset` the card read
   "Paired · Can't be verified" with the warning, and no Connect. The look takes `caykd` about 0.4
