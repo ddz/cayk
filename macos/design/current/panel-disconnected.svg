@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="368" height="386" viewBox="0 0 368 386" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<style>
+:root {
+  --text: rgba(0,0,0,.85); --secondary: rgba(0,0,0,.5); --tertiary: rgba(0,0,0,.26);
+  --window: #ececec; --titlebar: #e3e3e3; --group: rgba(0,0,0,.045); --group-line: rgba(0,0,0,.08);
+  --rule: rgba(0,0,0,.1); --frame: rgba(0,0,0,.18);
+  --push: #ffffff; --push-line: rgba(0,0,0,.14); --field: #ffffff; --field-line: rgba(0,0,0,.2);
+  --pre: rgba(0,0,0,.06); --accent: #007aff; --on-accent: #ffffff;
+  --red: #d70015; --orange: #c93400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: rgba(255,255,255,.85); --secondary: rgba(255,255,255,.55); --tertiary: rgba(255,255,255,.26);
+    --window: #2e2e2e; --titlebar: #383838; --group: rgba(255,255,255,.05); --group-line: rgba(255,255,255,.08);
+    --rule: rgba(255,255,255,.12); --frame: rgba(255,255,255,.14);
+    --push: #656565; --push-line: rgba(255,255,255,.1); --field: #1f1f1f; --field-line: rgba(255,255,255,.18);
+    --pre: rgba(255,255,255,.07); --accent: #0a84ff; --on-accent: #ffffff;
+    --red: #ff453a; --orange: #ff9f0a;
+  }
+}
+.f { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.m { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.b { font-weight: 600; }
+.text { fill: var(--text); } .secondary { fill: var(--secondary); } .tertiary { fill: var(--tertiary); }
+.red { fill: var(--red); } .orange { fill: var(--orange); } .a { fill: var(--accent); } .w { fill: var(--on-accent); }
+.window { fill: var(--window); }
+.titlebar { fill: var(--titlebar); }
+.frame { fill: none; stroke: var(--frame); }
+.group { fill: var(--group); stroke: var(--group-line); }
+.rule { stroke: var(--rule); }
+.push { fill: var(--push); stroke: var(--push-line); }
+.prom { fill: var(--accent); }
+.field { fill: var(--field); stroke: var(--field-line); }
+.pre { fill: var(--pre); }
+.onaccent { fill: none; stroke: var(--on-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon { fill: none; stroke-width: 1.3; stroke-linecap: round; }
+.icon.secondary { stroke: var(--secondary); } .icon.tertiary { stroke: var(--tertiary); }
+.icon.orange { stroke: var(--orange); } .icon.text { stroke: var(--text); } .icon.a { stroke: var(--accent); }
+.spin line { stroke: var(--secondary); stroke-width: 1.8; stroke-linecap: round; }
+.dis { opacity: .45; }
+</style>
+<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".28"/></filter></defs>
+<rect class="window" filter="url(#shadow)" x="24" y="24" width="320" height="338" rx="10"/>
+<rect class="frame" x="24.5" y="24.5" width="319" height="337" rx="9.5"/>
+<text class="f secondary b" font-size="11" text-anchor="start" x="38" y="48.1"><tspan x="38">My YubiKeys</tspan></text>
+<rect class="group" x="38" y="58" width="292" height="75" rx="6"/>
+<text class="f text b" font-size="13" text-anchor="start" x="48" y="80.1"><tspan x="48">YubiKey 5C Nano</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="48" y="96.1"><tspan x="48">Paired · Not connected</tspan></text>
+<g class="btn">
+<rect class="push" x="194.8" y="76" width="62.2" height="16" rx="5"/>
+<text class="f text" font-size="11" text-anchor="middle" x="225.9" y="87.1"><tspan x="225.9">Manage…</tspan></text>
+</g>
+<g class="btn">
+<rect class="push" x="263" y="76" width="57" height="16" rx="5"/>
+<text class="f text" font-size="11" text-anchor="middle" x="291.5" y="87.1"><tspan x="291.5">Connect</tspan></text>
+</g>
+<text class="f red" font-size="13" text-anchor="start" x="48" y="118.1"><tspan x="48">Touch ID was canceled.</tspan></text>
+<rect class="group" x="38" y="139" width="292" height="52" rx="6"/>
+<text class="f secondary b" font-size="13" text-anchor="start" x="48" y="161.1"><tspan x="48">YubiKey 5C</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="48" y="177.1"><tspan x="48">Paired · Not plugged in</tspan></text>
+<g class="btn">
+<rect class="push" x="257.8" y="157" width="62.2" height="16" rx="5"/>
+<text class="f text" font-size="11" text-anchor="middle" x="288.9" y="168.1"><tspan x="288.9">Manage…</tspan></text>
+</g>
+<text class="f secondary b" font-size="11" text-anchor="start" x="38" y="213.1"><tspan x="38">Other YubiKeys</tspan></text>
+<rect class="group" x="38" y="223" width="292" height="52" rx="6"/>
+<g class="icon orange" transform="translate(48 241) scale(1)">
+<path d="M8 2.5 L14 13 H2 Z" stroke-linejoin="round"/><path d="M8 6.2v3.3M8 11.2v.4"/>
+</g>
+<text class="f text b" font-size="13" text-anchor="start" x="70" y="245.1"><tspan x="70">YubiKey</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="70" y="261.1"><tspan x="70">Can't be paired</tspan></text>
+<g class="btn">
+<rect class="push" x="257.8" y="241" width="62.2" height="16" rx="5"/>
+<text class="f text" font-size="11" text-anchor="middle" x="288.9" y="252.1"><tspan x="288.9">Manage…</tspan></text>
+</g>
+<line class="rule" x1="38" y1="287.5" x2="330" y2="287.5"/>
+<g class="btn">
+<text class="f a" font-size="13" text-anchor="middle" x="66.5" y="313.6"><tspan x="66.5">Settings…</tspan></text>
+</g>
+<g class="btn">
+<text class="f a" font-size="13" text-anchor="middle" x="68" y="341.6"><tspan x="68">Quit Cayk</tspan></text>
+</g>
+</svg>

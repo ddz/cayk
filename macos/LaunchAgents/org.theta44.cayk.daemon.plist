@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>org.theta44.cayk.daemon</string>
+	<key>BundleProgram</key>
+	<string>Contents/Library/LoginItems/caykd.app/Contents/MacOS/caykd</string>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>org.theta44.cayk</string>
+	</array>
+	<key>MachServices</key>
+	<dict>
+		<key>org.theta44.cayk.daemon.app</key>
+		<true/>
+		<key>org.theta44.cayk.daemon.ssh</key>
+		<true/>
+	</dict>
+	<key>Sockets</key>
+	<dict>
+		<key>AgentListeners</key>
+		<dict>
+			<key>SecureSocketWithKey</key>
+			<string>CAYK_AUTH_SOCK</string>
+		</dict>
+	</dict>
+	<key>ProcessType</key>
+	<string>Interactive</string>
+</dict>
+</plist>

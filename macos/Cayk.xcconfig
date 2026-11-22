@@ -1,0 +1,31 @@
+// Shared build settings for every target.
+
+// Signing. The Data Protection keychain requires keychain-access-groups, a restricted entitlement
+// on macOS, so both targets must be signed with a provisioning profile. This wildcard profile covers
+// every bundle ID under org.theta44 and every keychain group for this team.
+DEVELOPMENT_TEAM = TBB7ALYZ7D
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = Mac Developer
+PROVISIONING_PROFILE_SPECIFIER = MBA M2 DP+ES Mac Development
+
+// Required so that the extension runs with the hardened runtime and library validation.
+ENABLE_HARDENED_RUNTIME = YES
+
+// Enhanced Security, the compile-time half: pointer authentication (an arm64e slice beside
+// arm64), stack zero initialization, typed allocators, the hardened libc++ and the security
+// warnings. The runtime half is the com.apple.security.hardened-process entitlements in each
+// executable's entitlements file. Swift packages do not read this file; the workspace setting
+// iOSPackagesShouldBuildARM64e in Cayk.xcodeproj/project.xcworkspace makes them build arm64e too.
+ENABLE_ENHANCED_SECURITY = YES
+
+BUNDLE_ID_PREFIX = org.theta44
+CAYK_KEYCHAIN_GROUP = $(BUNDLE_ID_PREFIX).cayk.shared
+
+MACOSX_DEPLOYMENT_TARGET = 27.0
+SDKROOT = macosx
+SWIFT_VERSION = 6.0
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+GENERATE_INFOPLIST_FILE = YES
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+DEAD_CODE_STRIPPING = YES

@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="708" height="834" viewBox="0 0 708 834" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<style>
+:root {
+  --text: rgba(0,0,0,.85); --secondary: rgba(0,0,0,.5); --tertiary: rgba(0,0,0,.26);
+  --window: #ececec; --titlebar: #e3e3e3; --group: rgba(0,0,0,.045); --group-line: rgba(0,0,0,.08);
+  --rule: rgba(0,0,0,.1); --frame: rgba(0,0,0,.18);
+  --push: #ffffff; --push-line: rgba(0,0,0,.14); --field: #ffffff; --field-line: rgba(0,0,0,.2);
+  --pre: rgba(0,0,0,.06); --accent: #007aff; --on-accent: #ffffff;
+  --red: #d70015; --orange: #c93400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: rgba(255,255,255,.85); --secondary: rgba(255,255,255,.55); --tertiary: rgba(255,255,255,.26);
+    --window: #2e2e2e; --titlebar: #383838; --group: rgba(255,255,255,.05); --group-line: rgba(255,255,255,.08);
+    --rule: rgba(255,255,255,.12); --frame: rgba(255,255,255,.14);
+    --push: #656565; --push-line: rgba(255,255,255,.1); --field: #1f1f1f; --field-line: rgba(255,255,255,.18);
+    --pre: rgba(255,255,255,.07); --accent: #0a84ff; --on-accent: #ffffff;
+    --red: #ff453a; --orange: #ff9f0a;
+  }
+}
+.f { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.m { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.b { font-weight: 600; }
+.text { fill: var(--text); } .secondary { fill: var(--secondary); } .tertiary { fill: var(--tertiary); }
+.red { fill: var(--red); } .orange { fill: var(--orange); } .a { fill: var(--accent); } .w { fill: var(--on-accent); }
+.window { fill: var(--window); }
+.titlebar { fill: var(--titlebar); }
+.frame { fill: none; stroke: var(--frame); }
+.group { fill: var(--group); stroke: var(--group-line); }
+.rule { stroke: var(--rule); }
+.push { fill: var(--push); stroke: var(--push-line); }
+.prom { fill: var(--accent); }
+.field { fill: var(--field); stroke: var(--field-line); }
+.pre { fill: var(--pre); }
+.onaccent { fill: none; stroke: var(--on-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon { fill: none; stroke-width: 1.3; stroke-linecap: round; }
+.icon.secondary { stroke: var(--secondary); } .icon.tertiary { stroke: var(--tertiary); }
+.icon.orange { stroke: var(--orange); } .icon.text { stroke: var(--text); } .icon.a { stroke: var(--accent); }
+.spin line { stroke: var(--secondary); stroke-width: 1.8; stroke-linecap: round; }
+.dis { opacity: .45; }
+</style>
+<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".28"/></filter></defs>
+<rect class="window" filter="url(#shadow)" x="24" y="24" width="660" height="786" rx="10"/>
+<clipPath id="tb"><rect x="24" y="24" width="660" height="28"/></clipPath>
+<rect class="titlebar" clip-path="url(#tb)" x="24" y="24" width="660" height="38" rx="10"/>
+<line class="rule" x1="24" y1="52.5" x2="684" y2="52.5"/>
+<circle cx="44" cy="38.0" r="6" fill="#ff5f57" stroke="#000" stroke-opacity=".12"/>
+<circle cx="64" cy="38.0" r="6" fill="#febc2e" stroke="#000" stroke-opacity=".12"/>
+<circle cx="84" cy="38.0" r="6" fill="#28c840" stroke="#000" stroke-opacity=".12"/>
+<text class="f text b" font-size="13" text-anchor="middle" x="354" y="41.6"><tspan x="354">Keys</tspan></text>
+<rect class="frame" x="24.5" y="24.5" width="659" height="785" rx="9.5"/>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="84.1"><tspan x="44">YubiKey 5C Nano</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="165.8" y="84.1"><tspan x="165.8">12345678</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="547.9" y="84.1"><tspan x="547.9">Owned by this Mac</tspan></text>
+<rect class="group" x="44" y="103" width="190" height="158" rx="6"/>
+<rect class="prom" x="48" y="107" width="182" height="36" rx="5"/>
+<text class="f w" font-size="13" text-anchor="start" x="56" y="122.1"><tspan x="56">Authentication</tspan></text>
+<text class="f w" font-size="11" text-anchor="start" x="56" y="136.1"><tspan x="56">9A · ECDSA P-256</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="56" y="160.1"><tspan x="56">Digital Signature</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="56" y="174.1"><tspan x="56">9C · Empty</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="56" y="198.1"><tspan x="56">Key Management</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="56" y="212.1"><tspan x="56">9D · Empty</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="56" y="236.1"><tspan x="56">Card Authentication</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="56" y="250.1"><tspan x="56">9E · Empty</tspan></text>
+<g class="btn">
+<rect class="push" x="44" y="271" width="111.8" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="99.9" y="284.6"><tspan x="99.9">Generate Key…</tspan></text>
+</g>
+<text class="f text b" font-size="13" text-anchor="start" x="250" y="115.1"><tspan x="250">Authentication</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="353.6" y="115.1"><tspan x="353.6">Slot 9A</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="250" y="144.1"><tspan x="250">Key</tspan></text>
+<rect class="group" x="250" y="154" width="414" height="136" rx="6"/>
+<text class="f secondary" font-size="13" text-anchor="start" x="260" y="176.1"><tspan x="260">Algorithm</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="337.2" y="176.1"><tspan x="337.2">ECDSA P-256</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="260" y="197.1"><tspan x="260">Origin</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="337.2" y="197.1"><tspan x="337.2">Made on this YubiKey. Verified by Yubico.</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="260" y="218.1"><tspan x="260">Touch ID</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="337.2" y="218.1"><tspan x="337.2">Once, when the YubiKey connects</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="260" y="239.1"><tspan x="260">Touch</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="337.2" y="239.1"><tspan x="337.2">For a signature, then not again for 15 seconds</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="260" y="260.1"><tspan x="260">Fingerprint</tspan></text>
+<text class="m text" font-size="12" text-anchor="start" x="337.2" y="259.4"><tspan x="337.2">SHA256:Zk4uJq0mWn1r8sVbT3yLx2hC9dPf6aGe5oN</tspan><tspan x="337.2" dy="16">iQ7tUwXc</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="250" y="314.1"><tspan x="250">SSH</tspan></text>
+<rect class="group" x="250" y="324" width="414" height="167" rx="6"/>
+<rect class="prom" x="260" y="335.5" width="14" height="14" rx="3.5"/>
+<path class="onaccent" d="M263.5 342.5 l2.8 2.8 l4.5 -5.6"/>
+<text class="f text" font-size="13" text-anchor="start" x="280" y="346.1"><tspan x="280">Offer this key to SSH</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="260" y="373.6"><tspan x="260">Comment</tspan></text>
+<rect class="field" x="327.2" y="359" width="326.8" height="22" rx="5"/>
+<text class="f text" font-size="13" text-anchor="start" x="334.2" y="373.6"><tspan x="334.2">Authentication 9A (YubiKey 12345678)</tspan></text>
+<rect class="pre" x="260" y="389" width="394" height="64" rx="6"/>
+<text class="m text" font-size="12" text-anchor="start" x="268" y="408.4"><tspan x="268">ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNT</tspan><tspan x="268" dy="16">YAAAAIbmlzdHAyNTYAAABBBKq3vT0xJm9c…Hq2Yw=</tspan><tspan x="268" dy="16">Authentication 9A (YubiKey 12345678)</tspan></text>
+<g class="btn">
+<rect class="push" x="398.9" y="461" width="120.1" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="459" y="474.6"><tspan x="459">Copy Public Key</tspan></text>
+</g>
+<g class="btn">
+<rect class="push" x="527" y="461" width="127" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="590.5" y="474.6"><tspan x="590.5">Save Public Key…</tspan></text>
+</g>
+<text class="f text b" font-size="13" text-anchor="start" x="250" y="515.1"><tspan x="250">Attestation</tspan></text>
+<rect class="group" x="250" y="525" width="414" height="76" rx="6"/>
+<text class="f secondary" font-size="11" text-anchor="start" x="260" y="545.1"><tspan x="260">Yubico's certificate that this key was made on</tspan><tspan x="260" dy="14">YubiKey 12345678 and can't leave it, with its</tspan><tspan x="260" dy="14">Touch ID and touch rules. A certificate</tspan><tspan x="260" dy="14">authority or an auditor can check it.</tspan></text>
+<g class="btn">
+<rect class="push" x="527" y="535" width="127" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="590.5" y="548.6"><tspan x="590.5">Save Attestation…</tspan></text>
+</g>
+<text class="f text b" font-size="13" text-anchor="start" x="250" y="625.1"><tspan x="250">Replace or delete</tspan></text>
+<rect class="group" x="250" y="635" width="414" height="121" rx="6"/>
+<text class="f secondary" font-size="11" text-anchor="start" x="260" y="655.1"><tspan x="260">Makes a new key in this slot and destroys this one.</tspan><tspan x="260" dy="14">Every server that trusts this key needs the new public</tspan><tspan x="260" dy="14">key.</tspan></text>
+<g class="btn">
+<rect class="push" x="576.3" y="645" width="77.7" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="615.2" y="658.6"><tspan x="615.2">Replace…</tspan></text>
+</g>
+<line class="rule" x1="260" y1="695.5" x2="654" y2="695.5"/>
+<text class="f secondary" font-size="11" text-anchor="start" x="260" y="714.1"><tspan x="260">Destroys this key. It is this YubiKey's only key, and a</tspan><tspan x="260" dy="14">YubiKey needs one to be verified, so it can be replaced but</tspan><tspan x="260" dy="14">not deleted.</tspan></text>
+<g class="btn dis">
+<rect class="push" x="587" y="704" width="67" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="620.5" y="717.6"><tspan x="620.5">Delete…</tspan></text>
+</g>
+<g class="btn">
+<rect class="prom" x="611.4" y="770" width="52.6" height="20" rx="5"/>
+<text class="f w" font-size="13" text-anchor="middle" x="637.7" y="783.6"><tspan x="637.7">Done</tspan></text>
+</g>
+</svg>

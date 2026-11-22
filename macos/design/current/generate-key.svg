@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="468" height="379" viewBox="0 0 468 379" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<style>
+:root {
+  --text: rgba(0,0,0,.85); --secondary: rgba(0,0,0,.5); --tertiary: rgba(0,0,0,.26);
+  --window: #ececec; --titlebar: #e3e3e3; --group: rgba(0,0,0,.045); --group-line: rgba(0,0,0,.08);
+  --rule: rgba(0,0,0,.1); --frame: rgba(0,0,0,.18);
+  --push: #ffffff; --push-line: rgba(0,0,0,.14); --field: #ffffff; --field-line: rgba(0,0,0,.2);
+  --pre: rgba(0,0,0,.06); --accent: #007aff; --on-accent: #ffffff;
+  --red: #d70015; --orange: #c93400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: rgba(255,255,255,.85); --secondary: rgba(255,255,255,.55); --tertiary: rgba(255,255,255,.26);
+    --window: #2e2e2e; --titlebar: #383838; --group: rgba(255,255,255,.05); --group-line: rgba(255,255,255,.08);
+    --rule: rgba(255,255,255,.12); --frame: rgba(255,255,255,.14);
+    --push: #656565; --push-line: rgba(255,255,255,.1); --field: #1f1f1f; --field-line: rgba(255,255,255,.18);
+    --pre: rgba(255,255,255,.07); --accent: #0a84ff; --on-accent: #ffffff;
+    --red: #ff453a; --orange: #ff9f0a;
+  }
+}
+.f { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.m { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.b { font-weight: 600; }
+.text { fill: var(--text); } .secondary { fill: var(--secondary); } .tertiary { fill: var(--tertiary); }
+.red { fill: var(--red); } .orange { fill: var(--orange); } .a { fill: var(--accent); } .w { fill: var(--on-accent); }
+.window { fill: var(--window); }
+.titlebar { fill: var(--titlebar); }
+.frame { fill: none; stroke: var(--frame); }
+.group { fill: var(--group); stroke: var(--group-line); }
+.rule { stroke: var(--rule); }
+.push { fill: var(--push); stroke: var(--push-line); }
+.prom { fill: var(--accent); }
+.field { fill: var(--field); stroke: var(--field-line); }
+.pre { fill: var(--pre); }
+.onaccent { fill: none; stroke: var(--on-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon { fill: none; stroke-width: 1.3; stroke-linecap: round; }
+.icon.secondary { stroke: var(--secondary); } .icon.tertiary { stroke: var(--tertiary); }
+.icon.orange { stroke: var(--orange); } .icon.text { stroke: var(--text); } .icon.a { stroke: var(--accent); }
+.spin line { stroke: var(--secondary); stroke-width: 1.8; stroke-linecap: round; }
+.dis { opacity: .45; }
+</style>
+<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".28"/></filter></defs>
+<rect class="window" filter="url(#shadow)" x="24" y="24" width="420" height="331" rx="10"/>
+<rect class="frame" x="24.5" y="24.5" width="419" height="330" rx="9.5"/>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="56.1"><tspan x="44">Generate a key on YubiKey 12345678</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="44" y="83.1"><tspan x="44">The key is made on the YubiKey and can't be copied off it.</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="44" y="111.6"><tspan x="44">Slot</tspan></text>
+<rect class="push" x="75.5" y="98" width="166.8" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="start" x="83.5" y="111.6"><tspan x="83.5">9C · Digital Signature</tspan></text>
+<rect class="prom" x="224.3" y="100" width="16" height="16" rx="4"/>
+<path class="onaccent" d="M229.3 106.5 l3 -3 l3 3 M229.3 109.5 l3 3 l3 -3"/>
+<text class="f text" font-size="13" text-anchor="start" x="44" y="141.6"><tspan x="44">Algorithm</tspan></text>
+<rect class="push" x="109.6" y="128" width="121.2" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="start" x="117.6" y="141.6"><tspan x="117.6">ECDSA P-256</tspan></text>
+<rect class="prom" x="212.9" y="130" width="16" height="16" rx="4"/>
+<path class="onaccent" d="M217.9 136.5 l3 -3 l3 3 M217.9 139.5 l3 3 l3 -3"/>
+<text class="f text" font-size="13" text-anchor="start" x="44" y="171.6"><tspan x="44">Touch ID</tspan></text>
+<rect class="push" x="107.4" y="158" width="151.6" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="start" x="115.4" y="171.6"><tspan x="115.4">For every signature</tspan></text>
+<rect class="prom" x="241" y="160" width="16" height="16" rx="4"/>
+<path class="onaccent" d="M246 166.5 l3 -3 l3 3 M246 169.5 l3 3 l3 -3"/>
+<text class="f text" font-size="13" text-anchor="start" x="44" y="201.6"><tspan x="44">Touch</tspan></text>
+<rect class="push" x="89.9" y="188" width="151.6" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="start" x="97.9" y="201.6"><tspan x="97.9">For every signature</tspan></text>
+<rect class="prom" x="223.5" y="190" width="16" height="16" rx="4"/>
+<path class="onaccent" d="M228.5 196.5 l3 -3 l3 3 M228.5 199.5 l3 3 l3 -3"/>
+<text class="f secondary" font-size="11" text-anchor="start" x="44" y="228.1"><tspan x="44">These are slot 9C's defaults. A YubiKey fixes them when the key is made,</tspan><tspan x="44" dy="14">so changing them later means replacing the key.</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="44" y="270.6"><tspan x="44">Comment</tspan></text>
+<rect class="field" x="111.2" y="256" width="312.8" height="22" rx="5"/>
+<text class="f text" font-size="13" text-anchor="start" x="118.2" y="270.6"><tspan x="118.2">Digital Signature 9C (YubiKey 12345678)</tspan></text>
+<rect class="prom" x="44" y="289.5" width="14" height="14" rx="3.5"/>
+<path class="onaccent" d="M47.5 296.5 l2.8 2.8 l4.5 -5.6"/>
+<text class="f text" font-size="13" text-anchor="start" x="64" y="300.1"><tspan x="64">Offer this key to SSH</tspan></text>
+<g class="btn">
+<rect class="push" x="276.6" y="315" width="62.5" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="307.9" y="328.6"><tspan x="307.9">Cancel</tspan></text>
+</g>
+<g class="btn">
+<rect class="prom" x="347.1" y="315" width="76.9" height="20" rx="5"/>
+<text class="f w" font-size="13" text-anchor="middle" x="385.5" y="328.6"><tspan x="385.5">Generate</tspan></text>
+</g>
+</svg>

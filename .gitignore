@@ -1,0 +1,10 @@
+.DS_Store
+*.provisionprofile
+
+/macos/build/
+/macos/probes/*/build/
+/macos/DerivedData/
+/macos/**/.build/
+/macos/**/.swiftpm/
+/macos/**/xcuserdata/
+/macos/**/*.xcuserstate
