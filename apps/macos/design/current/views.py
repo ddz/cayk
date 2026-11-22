@@ -5,9 +5,9 @@ Each entry's key is the image's file name. The first entry for a view is its com
 others, named `<view>-<state>`, show the states that change its layout or copy.
 """
 
-from mockup import (ActionRow, Button, Caption, Checkbox, CommandRow, Divider, DoneRow, Element,
-                    Field, Grid, GroupBox, HStack, Icon, Popup, Pre, Secondary, Spacer, Spinner,
-                    Text, VStack, Window)
+from mockup import (EDGE, INSET, ActionRow, Button, Caption, Checkbox, CommandRow, Dim, Divider,
+                    DoneRow, Element, Field, Glyph, Grid, GroupBox, HStack, Icon, Inset, Popup, Pre,
+                    Quiet, Row, Secondary, Spacer, Spinner, Text, VStack, Window)
 
 MODULE_PATH = "/Users/dino/Applications/Cayk.app/Contents/MacOS/cayk-pkcs11.dylib"
 INSTALLED_PATH = "/usr/local/lib/cayk-pkcs11.dylib"
@@ -16,63 +16,87 @@ SOCKET_PATH = "/private/tmp/com.apple.launchd.k3FqX9mLzR/Listeners"
 views = {}
 
 
-# Panel: the MenuBarExtra window, 320 points wide. A card per YubiKey, in two groups, and a footer.
+# Panel: the MenuBarExtra window, 320 points wide. A row per YubiKey, in two groups, and a footer
+# of menu rows. Everything that can be clicked highlights under the pointer.
+
 
 def heading(title):
-    return Text(title, "caption", "secondary", weight="semibold")
+    return Inset(Text(title, "caption", "secondary", weight="semibold"))
 
 
-def card(name, status, *buttons, glyph=None, dimmed=False, error=None, status_color="secondary"):
-    label = VStack([Text(name, "headline", "secondary" if dimmed else "text", fit=True),
-                    Text(status, "caption", status_color, fit=True)], spacing=1)
-    row = ([glyph] if glyph else []) + [label, Spacer()]
-    row += [button if isinstance(button, Spinner) else Button(button, size="small") for button in buttons]
-    rows = [HStack(row, spacing=6, align="center")]
+def key(name, status, state="off", symbol="key", hover=None, dimmed=False, status_color="secondary",
+        error=None, clickable=True):
+    """One YubiKey. `hover` is None, "row" or "manage"."""
+    label = VStack([Text(name, "headline", fit=True), Text(status, "caption", status_color, fit=True)], spacing=1)
+    head = [Glyph(state, symbol), label]
+    if dimmed:
+        head = [Dim(element) for element in head]
+    main = HStack([*head, Spacer(), Quiet("Manage…", hovered=hover == "manage")], spacing=8, align="center")
+    rows = [Row(main, hovered=hover == "row" and clickable)]
     if error:
-        rows.append(Text(error, color="red"))
-    return GroupBox(None, VStack(rows, spacing=6))
+        rows.append(Inset(Text(error, color="red"), INSET + Glyph.SIZE + 8))
+    return VStack(rows, spacing=0)
 
 
-def group(title, *cards):
-    return VStack([heading(title), *cards], spacing=6)
+def group(title, *rows):
+    return VStack([heading(title), *rows], spacing=3)
 
 
-def panel(*groups):
+def item(title, shortcut, hovered=False):
+    return Row(HStack([Text(title, fit=True), Spacer(), Text(shortcut, color="tertiary", fit=True)]),
+               hovered=hovered, pad_y=4, pointer=0.3)
+
+
+def panel(*groups, hover=None):
     body = list(groups)
-    body += [Divider(), VStack([Button("Settings…", "plain"), Button("Quit Cayk", "plain")], spacing=8)]
-    return Window(VStack(body, spacing=12), 320, kind="panel", padding=14)
+    body += [Inset(Divider()),
+             VStack([item("Settings…", "⌘,", hover == "settings"), item("Quit Cayk", "⌘Q", hover == "quit")], spacing=0)]
+    return Window(Inset(VStack(body, spacing=8), 0), 320, kind="panel", padding=EDGE)
 
 
 def no_token_card(reachable=True):
-    return GroupBox(None, VStack([
+    return Inset(GroupBox(None, VStack([
         Text("No YubiKey plugged in", "headline"),
         Secondary("Plug in a YubiKey to pair it or take ownership of it." if reachable
                   else "Can't reach Cayk's background service. See Settings."),
-    ], spacing=2))
+    ], spacing=2)))
 
 
 WARNING = Icon("exclamationmark.triangle", "orange")
 
-views["panel"] = panel(
-    group("My YubiKeys",
-          card("YubiKey 5C Nano", "Owned · Connected", "Manage…", "Disconnect"),
-          card("YubiKey 5 NFC", "Paired · Not connected", "Manage…", "Connect")),
-    group("Other YubiKeys", card("YubiKey 5C", "Not paired", "Manage…", "Pair…")),
-)
+
+def usual(hover=None):
+    return [
+        group("My YubiKeys",
+              key("YubiKey 5C Nano", "Owned · Connected", "on", hover="row" if hover == "connected" else None),
+              key("YubiKey 5 NFC", "Paired · Not connected", hover=hover if hover in ("row", "manage") else None)),
+        group("Other YubiKeys", key("YubiKey 5C", "Not paired", hover="row" if hover == "pair" else None)),
+    ]
+
+
+views["panel"] = panel(*usual())
+views["panel-hover-row"] = panel(*usual("row"))
+views["panel-hover-manage"] = panel(*usual("manage"))
+views["panel-hover-footer"] = panel(*usual(), hover="settings")
+
+# What has no verb has no row highlight: an unplugged YubiKey is dimmed, as a disabled menu item
+# is, and only its Manage…, which is not dimmed, answers the pointer.
 views["panel-disconnected"] = panel(
     group("My YubiKeys",
-          card("YubiKey 5C Nano", "Paired · Not connected", "Manage…", "Connect", error="Touch ID was canceled."),
-          card("YubiKey 5C", "Paired · Not plugged in", "Manage…", dimmed=True)),
-    group("Other YubiKeys", card("YubiKey", "Can't be paired", "Manage…", glyph=WARNING)),
+          key("YubiKey 5C Nano", "Paired · Not connected", error="Touch ID was canceled."),
+          key("YubiKey 5C", "Paired · Not plugged in", dimmed=True)),
+    group("Other YubiKeys", key("YubiKey", "Can't be paired", symbol="warning")),
 )
 views["panel-lost-pin"] = panel(
     group("My YubiKeys",
-          card("YubiKey 5C Nano", "Owned · Needs recovery", "Manage…", glyph=WARNING, status_color="orange"),
-          card("YubiKey 5C", "Ownership lost", "Manage…", glyph=WARNING, status_color="orange")),
+          key("YubiKey 5C Nano", "Owned · Needs recovery", symbol="warning", status_color="orange", hover="manage"),
+          key("YubiKey 5C", "Ownership lost", symbol="warning", status_color="orange")),
 )
 views["panel-busy"] = panel(
-    group("My YubiKeys", card("YubiKey 5C Nano", "Paired · Not connected", "Manage…", Spinner(16))),
+    group("My YubiKeys", key("YubiKey 5C Nano", "Paired · Not connected", symbol="spinner")),
 )
+
+
 views["panel-empty"] = panel(no_token_card())
 views["panel-unreachable"] = panel(no_token_card(reachable=False))
 
@@ -235,31 +259,27 @@ views["touch-notification"] = Window(HStack([
 ], spacing=10, align="center"), 360, kind="panel", padding=12)
 
 
-# The panel's card while its YubiKey waits: the status says so, a spinner takes the verb's place,
-# and the requester sits under a divider with Details…, which opens the touch prompt's details.
+# While a YubiKey waits for a touch: a spinner in the glyph, and the requester under the row with
+# Details…, which highlights as Manage… does.
 
-def touch_card(name, status, chain):
+def touch_key(name, status, chain, hover=False):
     peer = chain[-1]
-    label = VStack([Text(name, "headline", fit=True), Text(status, "caption", "a", fit=True)], spacing=1)
-    return GroupBox(None, VStack([
-        HStack([label, Spacer(), Button("Manage…", size="small"), Spinner()], spacing=6, align="center"),
-        Divider(),
-        HStack([
-            VStack([
-                HStack([Icon("terminal", "text", 12), Text(peer.name, "caption", weight="semibold", fit=True),
-                        Text(f"Signed by {peer.signer}", "caption", "secondary", fit=True)], spacing=5, align="center"),
-                HStack([Text("Started by", "caption", "secondary", fit=True),
-                        Text(" › ".join(process.name for process in chain[1:-1]), "caption", fit=True)], spacing=4),
-            ], spacing=2),
-            Spacer(), Button("Details…", "plain", size="small"),
-        ]),
-    ], spacing=6))
+    summary = VStack([
+        HStack([Icon("terminal", "text", 12), Text(peer.name, "caption", weight="semibold", fit=True),
+                Text(f"Signed by {peer.signer}", "caption", "secondary", fit=True)], spacing=5, align="center"),
+        HStack([Text("Started by", "caption", "secondary", fit=True),
+                Text(" › ".join(process.name for process in chain[1:-1]), "caption", fit=True)], spacing=4),
+    ], spacing=2)
+    return VStack([
+        key(name, status, symbol="spinner", status_color="a"),
+        Inset(HStack([summary, Spacer(), Quiet("Details…", hovered=hover)], align="center"), INSET + Glyph.SIZE + 8),
+    ], spacing=0)
 
 
 views["panel-touch"] = panel(
     group("My YubiKeys",
-          touch_card("YubiKey 5C Nano", "Owned · Touch it to sign", USUAL),
-          card("YubiKey 5 NFC", "Paired · Not connected", "Manage…", "Connect")),
+          touch_key("YubiKey 5C Nano", "Owned · Touch it to sign", USUAL),
+          key("YubiKey 5 NFC", "Paired · Not connected")),
 )
 
 
