@@ -56,7 +56,7 @@
 </g>
 <text class="f text b" font-size="13" text-anchor="start" x="72" y="65.1"><tspan x="72">YubiKey 5C Nano</tspan></text>
 <text class="f a" font-size="11" text-anchor="start" x="72" y="81.1"><tspan x="72">Owned · Touch it to sign</tspan></text>
-<text class="f secondary" font-size="11" text-anchor="start" x="273.8" y="72.1"><tspan x="273.8">Manage…</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="265.1" y="72.6"><tspan x="265.1">Manage…</tspan></text>
 <g class="icon text" transform="translate(72 92) scale(0.8)">
 <rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M4.5 6 L6.8 8 L4.5 10 M8.5 10.2 H11.5" stroke-linejoin="round"/>
 </g>
@@ -64,12 +64,12 @@
 <text class="f secondary" font-size="11" text-anchor="start" x="113.9" y="101.1"><tspan x="113.9">Signed by Apple</tspan></text>
 <text class="f secondary" font-size="11" text-anchor="start" x="72" y="117.1"><tspan x="72">Started by</tspan></text>
 <text class="f text" font-size="11" text-anchor="start" x="128.6" y="117.1"><tspan x="128.6">Terminal › zsh › git</tspan></text>
-<text class="f secondary" font-size="11" text-anchor="start" x="253.4" y="109.1"><tspan x="253.4">Details…</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="253.4" y="109.6"><tspan x="253.4">Details…</tspan></text>
 <circle cx="51" cy="146" r="13.0" style="fill:var(--text);opacity:.12"/>
 <g transform="translate(43 138)" fill="none" stroke-width="1.3" style="stroke:var(--text)"><rect x="4.5" y="1.5" width="7" height="13" rx="2"/><circle cx="8" cy="9" r="1.9"/><path d="M7 4.2h2" stroke-linecap="round"/></g>
 <text class="f text b" font-size="13" text-anchor="start" x="72" y="142.1"><tspan x="72">YubiKey 5 NFC</tspan></text>
 <text class="f secondary" font-size="11" text-anchor="start" x="72" y="158.1"><tspan x="72">Paired · Not connected</tspan></text>
-<text class="f secondary" font-size="11" text-anchor="start" x="273.8" y="149.1"><tspan x="273.8">Manage…</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="265.1" y="149.6"><tspan x="265.1">Manage…</tspan></text>
 <line class="rule" x1="38" y1="176.5" x2="330" y2="176.5"/>
 <text class="f text" font-size="13" text-anchor="start" x="38" y="201.1"><tspan x="38">Settings…</tspan></text>
 <text class="f tertiary" font-size="13" text-anchor="start" x="318.6" y="201.1"><tspan x="318.6">⌘,</tspan></text>
