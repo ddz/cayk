@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="468" height="643" viewBox="0 0 468 643" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<style>
+:root {
+  --text: rgba(0,0,0,.85); --secondary: rgba(0,0,0,.5); --tertiary: rgba(0,0,0,.26);
+  --window: #ececec; --titlebar: #e3e3e3; --group: rgba(0,0,0,.045); --group-line: rgba(0,0,0,.08);
+  --rule: rgba(0,0,0,.1); --frame: rgba(0,0,0,.18);
+  --push: #ffffff; --push-line: rgba(0,0,0,.14); --field: #ffffff; --field-line: rgba(0,0,0,.2);
+  --pre: rgba(0,0,0,.06); --accent: #007aff; --on-accent: #ffffff;
+  --red: #d70015; --orange: #c93400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: rgba(255,255,255,.85); --secondary: rgba(255,255,255,.55); --tertiary: rgba(255,255,255,.26);
+    --window: #2e2e2e; --titlebar: #383838; --group: rgba(255,255,255,.05); --group-line: rgba(255,255,255,.08);
+    --rule: rgba(255,255,255,.12); --frame: rgba(255,255,255,.14);
+    --push: #656565; --push-line: rgba(255,255,255,.1); --field: #1f1f1f; --field-line: rgba(255,255,255,.18);
+    --pre: rgba(255,255,255,.07); --accent: #0a84ff; --on-accent: #ffffff;
+    --red: #ff453a; --orange: #ff9f0a;
+  }
+}
+.f { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.m { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.b { font-weight: 600; }
+.text { fill: var(--text); } .secondary { fill: var(--secondary); } .tertiary { fill: var(--tertiary); }
+.red { fill: var(--red); } .orange { fill: var(--orange); } .a { fill: var(--accent); } .w { fill: var(--on-accent); }
+.window { fill: var(--window); }
+.titlebar { fill: var(--titlebar); }
+.frame { fill: none; stroke: var(--frame); }
+.group { fill: var(--group); stroke: var(--group-line); }
+.rule { stroke: var(--rule); }
+.push { fill: var(--push); stroke: var(--push-line); }
+.prom { fill: var(--accent); }
+.field { fill: var(--field); stroke: var(--field-line); }
+.pre { fill: var(--pre); }
+.onaccent { fill: none; stroke: var(--on-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon { fill: none; stroke-width: 1.3; stroke-linecap: round; }
+.icon.secondary { stroke: var(--secondary); } .icon.tertiary { stroke: var(--tertiary); }
+.icon.orange { stroke: var(--orange); } .icon.text { stroke: var(--text); } .icon.a { stroke: var(--accent); }
+.spin line { stroke: var(--secondary); stroke-width: 1.8; stroke-linecap: round; }
+.dis { opacity: .45; }
+</style>
+<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".28"/></filter></defs>
+<rect class="window" filter="url(#shadow)" x="24" y="24" width="420" height="595" rx="10"/>
+<clipPath id="tb"><rect x="24" y="24" width="420" height="28"/></clipPath>
+<rect class="titlebar" clip-path="url(#tb)" x="24" y="24" width="420" height="38" rx="10"/>
+<line class="rule" x1="24" y1="52.5" x2="444" y2="52.5"/>
+<circle cx="44" cy="38.0" r="6" fill="#ff5f57" stroke="#000" stroke-opacity=".12"/>
+<circle cx="64" cy="38.0" r="6" fill="#febc2e" stroke="#000" stroke-opacity=".12"/>
+<circle cx="84" cy="38.0" r="6" fill="#28c840" stroke="#000" stroke-opacity=".12"/>
+<text class="f text b" font-size="13" text-anchor="middle" x="234" y="41.6"><tspan x="234">Cayk Settings</tspan></text>
+<rect class="frame" x="24.5" y="24.5" width="419" height="594" rx="9.5"/>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="84.1"><tspan x="44">Use keys with</tspan></text>
+<rect class="group" x="44" y="94" width="380" height="67" rx="6"/>
+<text class="f text" font-size="13" text-anchor="start" x="54" y="116.1"><tspan x="54">SSH agent</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="380.8" y="116.1"><tspan x="380.8">On</tspan></text>
+<g class="icon tertiary" transform="translate(407 106.5) scale(0.8)">
+<path d="M2 3.5 L6 7.5 L2 11.5"/>
+</g>
+<line class="rule" x1="54" y1="127.5" x2="414" y2="127.5"/>
+<text class="f text" font-size="13" text-anchor="start" x="54" y="146.1"><tspan x="54">PKCS#11 module</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="348.2" y="146.1"><tspan x="348.2">Installed</tspan></text>
+<g class="icon tertiary" transform="translate(407 136.5) scale(0.8)">
+<path d="M2 3.5 L6 7.5 L2 11.5"/>
+</g>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="187.1"><tspan x="44">Disconnecting</tspan></text>
+<rect class="group" x="44" y="197" width="380" height="117" rx="6"/>
+<text class="f secondary" font-size="11" text-anchor="start" x="54" y="217.1"><tspan x="54">Touch ID connects a YubiKey, and ssh can then use it without asking</tspan><tspan x="54" dy="14">again. Once it disconnects, the next use asks for Touch ID.</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="54" y="256.6"><tspan x="54">Disconnect after</tspan></text>
+<rect class="push" x="160.6" y="243" width="100.8" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="start" x="168.6" y="256.6"><tspan x="168.6">15 minutes</tspan></text>
+<rect class="prom" x="243.4" y="245" width="16" height="16" rx="4"/>
+<path class="onaccent" d="M248.4 251.5 l3 -3 l3 3 M248.4 254.5 l3 3 l3 -3"/>
+<text class="f secondary" font-size="11" text-anchor="start" x="54" y="275.1"><tspan x="54">This long without ssh using it. Applies to every YubiKey.</tspan></text>
+<rect class="prom" x="54" y="288.5" width="14" height="14" rx="3.5"/>
+<path class="onaccent" d="M57.5 295.5 l2.8 2.8 l4.5 -5.6"/>
+<text class="f text" font-size="13" text-anchor="start" x="74" y="299.1"><tspan x="74">Disconnect when sleeping</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="340.1"><tspan x="44">Touching</tspan></text>
+<rect class="group" x="44" y="350" width="380" height="112" rx="6"/>
+<text class="f secondary" font-size="11" text-anchor="start" x="54" y="370.1"><tspan x="54">A key that needs a touch signs once you touch its YubiKey. Its card in</tspan><tspan x="54" dy="14">the menu says which program is asking. Cayk can also say so where</tspan><tspan x="54" dy="14">you'll see it.</tspan></text>
+<rect class="prom" x="54" y="411.5" width="14" height="14" rx="3.5"/>
+<path class="onaccent" d="M57.5 418.5 l2.8 2.8 l4.5 -5.6"/>
+<text class="f text" font-size="13" text-anchor="start" x="74" y="422.1"><tspan x="74">Show a panel on screen</tspan></text>
+<rect class="field" x="54" y="436.5" width="14" height="14" rx="3.5"/>
+<text class="f text" font-size="13" text-anchor="start" x="74" y="447.1"><tspan x="74">Send a notification</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="488.1"><tspan x="44">Background service</tspan></text>
+<rect class="group" x="44" y="498" width="380" height="67" rx="6"/>
+<text class="f red" font-size="13" text-anchor="start" x="54" y="520.1"><tspan x="54">Not responding</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="54" y="537.1"><tspan x="54">Cayk's background service isn't responding. Quit</tspan><tspan x="54" dy="14">and reopen Cayk if this keeps happening.</tspan></text>
+<g class="btn">
+<rect class="push" x="337.1" y="508" width="76.9" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="375.6" y="521.6"><tspan x="375.6">Try again</tspan></text>
+</g>
+<g class="btn">
+<rect class="prom" x="371.4" y="579" width="52.6" height="20" rx="5"/>
+<text class="f w" font-size="13" text-anchor="middle" x="397.7" y="592.6"><tspan x="397.7">Done</tspan></text>
+</g>
+</svg>

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="488" height="336" viewBox="0 0 488 336" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<style>
+:root {
+  --text: rgba(0,0,0,.85); --secondary: rgba(0,0,0,.5); --tertiary: rgba(0,0,0,.26);
+  --window: #ececec; --titlebar: #e3e3e3; --group: rgba(0,0,0,.045); --group-line: rgba(0,0,0,.08);
+  --rule: rgba(0,0,0,.1); --frame: rgba(0,0,0,.18);
+  --push: #ffffff; --push-line: rgba(0,0,0,.14); --field: #ffffff; --field-line: rgba(0,0,0,.2);
+  --pre: rgba(0,0,0,.06); --accent: #007aff; --on-accent: #ffffff;
+  --red: #d70015; --orange: #c93400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: rgba(255,255,255,.85); --secondary: rgba(255,255,255,.55); --tertiary: rgba(255,255,255,.26);
+    --window: #2e2e2e; --titlebar: #383838; --group: rgba(255,255,255,.05); --group-line: rgba(255,255,255,.08);
+    --rule: rgba(255,255,255,.12); --frame: rgba(255,255,255,.14);
+    --push: #656565; --push-line: rgba(255,255,255,.1); --field: #1f1f1f; --field-line: rgba(255,255,255,.18);
+    --pre: rgba(255,255,255,.07); --accent: #0a84ff; --on-accent: #ffffff;
+    --red: #ff453a; --orange: #ff9f0a;
+  }
+}
+.f { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.m { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.b { font-weight: 600; }
+.text { fill: var(--text); } .secondary { fill: var(--secondary); } .tertiary { fill: var(--tertiary); }
+.red { fill: var(--red); } .orange { fill: var(--orange); } .a { fill: var(--accent); } .w { fill: var(--on-accent); }
+.window { fill: var(--window); }
+.titlebar { fill: var(--titlebar); }
+.frame { fill: none; stroke: var(--frame); }
+.group { fill: var(--group); stroke: var(--group-line); }
+.rule { stroke: var(--rule); }
+.push { fill: var(--push); stroke: var(--push-line); }
+.prom { fill: var(--accent); }
+.field { fill: var(--field); stroke: var(--field-line); }
+.pre { fill: var(--pre); }
+.onaccent { fill: none; stroke: var(--on-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon { fill: none; stroke-width: 1.3; stroke-linecap: round; }
+.icon.secondary { stroke: var(--secondary); } .icon.tertiary { stroke: var(--tertiary); }
+.icon.orange { stroke: var(--orange); } .icon.text { stroke: var(--text); } .icon.a { stroke: var(--accent); }
+.spin line { stroke: var(--secondary); stroke-width: 1.8; stroke-linecap: round; }
+.dis { opacity: .45; }
+</style>
+<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".28"/></filter></defs>
+<rect class="window" filter="url(#shadow)" x="24" y="24" width="440" height="288" rx="10"/>
+<rect class="frame" x="24.5" y="24.5" width="439" height="287" rx="9.5"/>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="56.1"><tspan x="44">Erase YubiKey 11223344 and take ownership?</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="44" y="83.1"><tspan x="44">Every key and certificate in its PIV applet is deleted, and its</tspan><tspan x="44" dy="17">Security Domain is reset, which ends its pairing with other</tspan><tspan x="44" dy="17">computers. Cayk then sets a random PIN, PUK and management</tspan><tspan x="44" dy="17">key, which it keeps on this Mac and never shows, and creates an</tspan><tspan x="44" dy="17">SSH key in slot 9A. From then on its PIV keys work only through</tspan><tspan x="44" dy="17">Cayk on this Mac. Other applets, such as FIDO and OATH, are</tspan><tspan x="44" dy="17">untouched. This cannot be undone.</tspan></text>
+<rect class="field" x="44" y="201.5" width="14" height="14" rx="3.5"/>
+<text class="f text" font-size="13" text-anchor="start" x="64" y="212.1"><tspan x="64">Allow recovery with this Mac's password</tspan></text>
+<text class="f orange" font-size="11" text-anchor="start" x="44" y="230.1"><tspan x="44">Cayk discards the PUK. If this Mac's fingerprints change, the YubiKey must</tspan><tspan x="44" dy="14">be erased, and its SSH key with it. Recovery can't be turned on later without</tspan><tspan x="44" dy="14">erasing the YubiKey.</tspan></text>
+<g class="btn">
+<rect class="push" x="188.1" y="272" width="185.4" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="280.8" y="285.6"><tspan x="280.8">Erase and Take Ownership</tspan></text>
+</g>
+<g class="btn">
+<rect class="prom" x="381.5" y="272" width="62.5" height="20" rx="5"/>
+<text class="f w" font-size="13" text-anchor="middle" x="412.8" y="285.6"><tspan x="412.8">Cancel</tspan></text>
+</g>
+</svg>

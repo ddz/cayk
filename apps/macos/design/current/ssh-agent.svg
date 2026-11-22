@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="508" height="699" viewBox="0 0 508 699" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<style>
+:root {
+  --text: rgba(0,0,0,.85); --secondary: rgba(0,0,0,.5); --tertiary: rgba(0,0,0,.26);
+  --window: #ececec; --titlebar: #e3e3e3; --group: rgba(0,0,0,.045); --group-line: rgba(0,0,0,.08);
+  --rule: rgba(0,0,0,.1); --frame: rgba(0,0,0,.18);
+  --push: #ffffff; --push-line: rgba(0,0,0,.14); --field: #ffffff; --field-line: rgba(0,0,0,.2);
+  --pre: rgba(0,0,0,.06); --accent: #007aff; --on-accent: #ffffff;
+  --red: #d70015; --orange: #c93400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: rgba(255,255,255,.85); --secondary: rgba(255,255,255,.55); --tertiary: rgba(255,255,255,.26);
+    --window: #2e2e2e; --titlebar: #383838; --group: rgba(255,255,255,.05); --group-line: rgba(255,255,255,.08);
+    --rule: rgba(255,255,255,.12); --frame: rgba(255,255,255,.14);
+    --push: #656565; --push-line: rgba(255,255,255,.1); --field: #1f1f1f; --field-line: rgba(255,255,255,.18);
+    --pre: rgba(255,255,255,.07); --accent: #0a84ff; --on-accent: #ffffff;
+    --red: #ff453a; --orange: #ff9f0a;
+  }
+}
+.f { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.m { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.b { font-weight: 600; }
+.text { fill: var(--text); } .secondary { fill: var(--secondary); } .tertiary { fill: var(--tertiary); }
+.red { fill: var(--red); } .orange { fill: var(--orange); } .a { fill: var(--accent); } .w { fill: var(--on-accent); }
+.window { fill: var(--window); }
+.titlebar { fill: var(--titlebar); }
+.frame { fill: none; stroke: var(--frame); }
+.group { fill: var(--group); stroke: var(--group-line); }
+.rule { stroke: var(--rule); }
+.push { fill: var(--push); stroke: var(--push-line); }
+.prom { fill: var(--accent); }
+.field { fill: var(--field); stroke: var(--field-line); }
+.pre { fill: var(--pre); }
+.onaccent { fill: none; stroke: var(--on-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon { fill: none; stroke-width: 1.3; stroke-linecap: round; }
+.icon.secondary { stroke: var(--secondary); } .icon.tertiary { stroke: var(--tertiary); }
+.icon.orange { stroke: var(--orange); } .icon.text { stroke: var(--text); } .icon.a { stroke: var(--accent); }
+.spin line { stroke: var(--secondary); stroke-width: 1.8; stroke-linecap: round; }
+.dis { opacity: .45; }
+</style>
+<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".28"/></filter></defs>
+<rect class="window" filter="url(#shadow)" x="24" y="24" width="460" height="651" rx="10"/>
+<clipPath id="tb"><rect x="24" y="24" width="460" height="28"/></clipPath>
+<rect class="titlebar" clip-path="url(#tb)" x="24" y="24" width="460" height="38" rx="10"/>
+<line class="rule" x1="24" y1="52.5" x2="484" y2="52.5"/>
+<circle cx="44" cy="38.0" r="6" fill="#ff5f57" stroke="#000" stroke-opacity=".12"/>
+<circle cx="64" cy="38.0" r="6" fill="#febc2e" stroke="#000" stroke-opacity=".12"/>
+<circle cx="84" cy="38.0" r="6" fill="#28c840" stroke="#000" stroke-opacity=".12"/>
+<text class="f text b" font-size="13" text-anchor="middle" x="254" y="41.6"><tspan x="254">SSH Agent</tspan></text>
+<rect class="frame" x="24.5" y="24.5" width="459" height="650" rx="9.5"/>
+<text class="f secondary" font-size="13" text-anchor="start" x="44" y="84.1"><tspan x="44">Offers the keys of paired YubiKeys to ssh. Touch ID connects a</tspan><tspan x="44" dy="17">YubiKey on first use.</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="132.1"><tspan x="44">Status</tspan></text>
+<rect class="group" x="44" y="142" width="420" height="105" rx="6"/>
+<text class="f text" font-size="13" text-anchor="start" x="54" y="164.1"><tspan x="54">On. launchd starts Cayk's service when ssh first connects.</tspan></text>
+<line class="rule" x1="54" y1="177.5" x2="454" y2="177.5"/>
+<text class="f text" font-size="13" text-anchor="start" x="54" y="198.1"><tspan x="54">Socket</tspan></text>
+<text class="m text" font-size="12" text-anchor="start" x="54" y="216.4"><tspan x="54">/private/tmp/com.apple.launchd.k3FqX9mLz</tspan><tspan x="54" dy="16">R/Listeners</tspan></text>
+<g class="btn">
+<rect class="push" x="374" y="205" width="80" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="414" y="218.6"><tspan x="414">Copy</tspan></text>
+</g>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="273.1"><tspan x="44">In a shell</tspan></text>
+<rect class="group" x="44" y="283" width="420" height="84" rx="6"/>
+<text class="m text" font-size="12" text-anchor="start" x="54" y="304.4"><tspan x="54">export SSH_AUTH_SOCK=$(launchctl getenv</tspan><tspan x="54" dy="16">CAYK_AUTH_SOCK)</tspan></text>
+<g class="btn">
+<rect class="push" x="374" y="293" width="80" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="414" y="306.6"><tspan x="414">Copy</tspan></text>
+</g>
+<text class="f secondary" font-size="11" text-anchor="start" x="54" y="339.1"><tspan x="54">Put it in your shell's profile. launchctl getenv also works in shells that started</tspan><tspan x="54" dy="14">before Cayk was registered.</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="393.1"><tspan x="44">In ~/.ssh/config</tspan></text>
+<rect class="group" x="44" y="403" width="420" height="98" rx="6"/>
+<text class="m text" font-size="12" text-anchor="start" x="54" y="424.4"><tspan x="54">Host *</tspan><tspan x="54" dy="16">    IdentityAgent $CAYK_AUTH_SOCK</tspan></text>
+<g class="btn">
+<rect class="push" x="374" y="413" width="80" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="414" y="426.6"><tspan x="414">Copy</tspan></text>
+</g>
+<text class="f secondary" font-size="11" text-anchor="start" x="54" y="459.1"><tspan x="54">Add it yourself, with the hosts that should use Cayk's agent in place of the *.</tspan><tspan x="54" dy="14">The variable, not the path: launchd puts the socket under a new directory</tspan><tspan x="54" dy="14">each login. ssh-add still uses SSH_AUTH_SOCK.</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="44" y="527.1"><tspan x="44">Touch ID on every signature</tspan></text>
+<rect class="group" x="44" y="537" width="420" height="84" rx="6"/>
+<text class="m text" font-size="12" text-anchor="start" x="54" y="558.4"><tspan x="54">SSH_AUTH_SOCK=$(launchctl getenv</tspan><tspan x="54" dy="16">CAYK_AUTH_SOCK) ssh-add -c -s cayk</tspan></text>
+<g class="btn">
+<rect class="push" x="374" y="547" width="80" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="414" y="560.6"><tspan x="414">Copy</tspan></text>
+</g>
+<text class="f secondary" font-size="11" text-anchor="start" x="54" y="593.1"><tspan x="54">Press Return at "Enter passphrase for PKCS#11:". Never type the PIV PIN</tspan><tspan x="54" dy="14">there. The constraint lasts until Cayk's service restarts.</tspan></text>
+<g class="btn">
+<rect class="prom" x="411.4" y="635" width="52.6" height="20" rx="5"/>
+<text class="f w" font-size="13" text-anchor="middle" x="437.7" y="648.6"><tspan x="437.7">Done</tspan></text>
+</g>
+</svg>

@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="488" height="859" viewBox="0 0 488 859" font-family="-apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif">
+<style>
+:root {
+  --text: rgba(0,0,0,.85); --secondary: rgba(0,0,0,.5); --tertiary: rgba(0,0,0,.26);
+  --window: #ececec; --titlebar: #e3e3e3; --group: rgba(0,0,0,.045); --group-line: rgba(0,0,0,.08);
+  --rule: rgba(0,0,0,.1); --frame: rgba(0,0,0,.18);
+  --push: #ffffff; --push-line: rgba(0,0,0,.14); --field: #ffffff; --field-line: rgba(0,0,0,.2);
+  --pre: rgba(0,0,0,.06); --accent: #007aff; --on-accent: #ffffff;
+  --red: #d70015; --orange: #c93400;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: rgba(255,255,255,.85); --secondary: rgba(255,255,255,.55); --tertiary: rgba(255,255,255,.26);
+    --window: #2e2e2e; --titlebar: #383838; --group: rgba(255,255,255,.05); --group-line: rgba(255,255,255,.08);
+    --rule: rgba(255,255,255,.12); --frame: rgba(255,255,255,.14);
+    --push: #656565; --push-line: rgba(255,255,255,.1); --field: #1f1f1f; --field-line: rgba(255,255,255,.18);
+    --pre: rgba(255,255,255,.07); --accent: #0a84ff; --on-accent: #ffffff;
+    --red: #ff453a; --orange: #ff9f0a;
+  }
+}
+.f { font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, 'Helvetica Neue', Helvetica, Arial, sans-serif; }
+.m { font-family: ui-monospace, 'SF Mono', Menlo, monospace; }
+.b { font-weight: 600; }
+.text { fill: var(--text); } .secondary { fill: var(--secondary); } .tertiary { fill: var(--tertiary); }
+.red { fill: var(--red); } .orange { fill: var(--orange); } .a { fill: var(--accent); } .w { fill: var(--on-accent); }
+.window { fill: var(--window); }
+.titlebar { fill: var(--titlebar); }
+.frame { fill: none; stroke: var(--frame); }
+.group { fill: var(--group); stroke: var(--group-line); }
+.rule { stroke: var(--rule); }
+.push { fill: var(--push); stroke: var(--push-line); }
+.prom { fill: var(--accent); }
+.field { fill: var(--field); stroke: var(--field-line); }
+.pre { fill: var(--pre); }
+.onaccent { fill: none; stroke: var(--on-accent); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon { fill: none; stroke-width: 1.3; stroke-linecap: round; }
+.icon.secondary { stroke: var(--secondary); } .icon.tertiary { stroke: var(--tertiary); }
+.icon.orange { stroke: var(--orange); } .icon.text { stroke: var(--text); } .icon.a { stroke: var(--accent); }
+.spin line { stroke: var(--secondary); stroke-width: 1.8; stroke-linecap: round; }
+.dis { opacity: .45; }
+</style>
+<defs><filter id="shadow" x="-10%" y="-10%" width="120%" height="130%"><feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity=".28"/></filter></defs>
+<rect class="window" filter="url(#shadow)" x="24" y="24" width="440" height="811" rx="10"/>
+<rect class="frame" x="24.5" y="24.5" width="439" height="810" rx="9.5"/>
+<g class="icon a" transform="translate(40 49.5) scale(2.1)">
+<circle cx="8" cy="8" r="2.6"/><path d="M3.6 10.6 A5.1 5.1 0 0 1 12.4 5.4 M12.9 8 A4.9 4.9 0 0 1 8 12.9" opacity=".7"/><path d="M1.3 9.2 A6.9 6.9 0 0 1 9.2 1.3 M14.7 6.8 A6.9 6.9 0 0 1 11.4 14" opacity=".4"/>
+</g>
+<text class="f text b" font-size="13" text-anchor="start" x="86" y="52.1"><tspan x="86">Touch your YubiKey to sign</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="86" y="71.1"><tspan x="86">YubiKey 5C Nano is waiting. Touching it approves this one</tspan><tspan x="86" dy="17">signature.</tspan></text>
+<rect class="group" x="40" y="105" width="408" height="83" rx="6"/>
+<g class="icon text" transform="translate(50 121) scale(1.2)">
+<rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M4.5 6 L6.8 8 L4.5 10 M8.5 10.2 H11.5" stroke-linejoin="round"/>
+</g>
+<text class="f text b" font-size="13" text-anchor="start" x="78" y="127.1"><tspan x="78">ssh</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="78" y="143.1"><tspan x="78">/usr/bin/ssh</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="353.9" y="134.1"><tspan x="353.9">Signed by Apple</tspan></text>
+<line class="rule" x1="50" y1="155.5" x2="438" y2="155.5"/>
+<text class="f secondary" font-size="11" text-anchor="start" x="50" y="174.1"><tspan x="50">Started by</tspan></text>
+<text class="f text" font-size="11" text-anchor="start" x="108.6" y="174.1"><tspan x="108.6">Terminal › zsh › git</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="40" y="212.1"><tspan x="40">Requested by</tspan></text>
+<rect class="group" x="40" y="222" width="408" height="100" rx="6"/>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="244.1"><tspan x="50">Program</tspan></text>
+<text class="m text" font-size="13" text-anchor="start" x="128.7" y="244.1"><tspan x="128.7">/usr/bin/ssh</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="265.1"><tspan x="50">Signed by</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="128.7" y="265.1"><tspan x="128.7">Apple</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="286.1"><tspan x="50">Identifier</tspan></text>
+<text class="m text" font-size="13" text-anchor="start" x="128.7" y="286.1"><tspan x="128.7">com.apple.ssh</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="307.1"><tspan x="50">Process ID</tspan></text>
+<text class="m text" font-size="13" text-anchor="start" x="128.7" y="307.1"><tspan x="128.7">48213</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="40" y="346.1"><tspan x="40">Process tree</tspan></text>
+<rect class="group" x="40" y="356" width="408" height="233" rx="6"/>
+<text class="f text" font-size="13" text-anchor="start" x="50" y="378.1"><tspan x="50">launchd</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="103.8" y="377.6"><tspan x="103.8">1</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="277.5" y="377.6"><tspan x="277.5">Apple · com.apple.xpc.launchd</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="50" y="393.1"><tspan x="50">/sbin/launchd</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="62" y="415.1"><tspan x="62">Terminal</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="121.1" y="414.6"><tspan x="121.1">3448</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="294.2" y="414.6"><tspan x="294.2">Apple · com.apple.Terminal</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="62" y="430.1"><tspan x="62">/System/Applications/Utilities/Terminal.app</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="74" y="452.1"><tspan x="74">zsh</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="101.2" y="451.6"><tspan x="101.2">3461</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="321.2" y="451.6"><tspan x="321.2">Apple · com.apple.zsh</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="74" y="467.1"><tspan x="74">/bin/zsh</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="86" y="489.1"><tspan x="86">git</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="106.4" y="488.6"><tspan x="106.4">48207</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="326.9" y="488.6"><tspan x="326.9">Apple · com.apple.git</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="86" y="504.1"><tspan x="86">/usr/bin/git</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="98" y="526.1"><tspan x="98">ssh</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="127.5" y="525.6"><tspan x="127.5">48213</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="321.2" y="525.6"><tspan x="321.2">Apple · com.apple.ssh</tspan></text>
+<text class="m secondary" font-size="11" text-anchor="start" x="98" y="541.1"><tspan x="98">/usr/bin/ssh</tspan></text>
+<text class="f secondary" font-size="11" text-anchor="start" x="50" y="561.1"><tspan x="50">macOS identifies the requester. The processes above it are as Cayk found</tspan><tspan x="50" dy="14">them when it asked.</tspan></text>
+<text class="f text b" font-size="13" text-anchor="start" x="40" y="613.1"><tspan x="40">Signature</tspan></text>
+<rect class="group" x="40" y="623" width="408" height="164" rx="6"/>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="645.1"><tspan x="50">YubiKey</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="127.2" y="645.1"><tspan x="127.2">YubiKey 5C Nano 12345678</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="666.1"><tspan x="50">Key</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="127.2" y="666.1"><tspan x="127.2">9A · Authentication · ECDSA P-256</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="687.1"><tspan x="50">Touch</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="127.2" y="687.1"><tspan x="127.2">Needed for every signature</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="708.1"><tspan x="50">Fingerprint</tspan></text>
+<text class="m text" font-size="11" text-anchor="start" x="127.2" y="706.1"><tspan x="127.2">SHA256:Zk3pV0n8Qe1TtqXo7bJm2uYh5RrW9sLcA4dGfN</tspan><tspan x="127.2" dy="14">6iKxE</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="740.1"><tspan x="50">Purpose</tspan></text>
+<text class="f text" font-size="13" text-anchor="start" x="127.2" y="740.1"><tspan x="127.2">Sign in as git</tspan></text>
+<text class="f secondary" font-size="13" text-anchor="start" x="50" y="761.1"><tspan x="50">Server key</tspan></text>
+<text class="m text" font-size="11" text-anchor="start" x="127.2" y="759.1"><tspan x="127.2">SHA256:9fT2mB7cJx0LqWv4Hs1KdPzR8eYnU3aGoI6tXy</tspan><tspan x="127.2" dy="14">5ZwCk</tspan></text>
+<g class="btn">
+<text class="f a" font-size="13" text-anchor="middle" x="76.8" y="812.6"><tspan x="76.8">Hide Details</tspan></text>
+</g>
+<g class="btn">
+<rect class="push" x="385.5" y="799" width="62.5" height="20" rx="5"/>
+<text class="f text" font-size="13" text-anchor="middle" x="416.8" y="812.6"><tspan x="416.8">Cancel</tspan></text>
+</g>
+</svg>

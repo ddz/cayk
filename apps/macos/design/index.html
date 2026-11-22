@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cayk macOS Design</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f5f5f7; --text: #1d1d1f; --muted: #6e6e73; --stage: #dfe0e4;
+  --line: rgba(0, 0, 0, .12); --accent: #0a66d8; --code: #ececf0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #1c1c1e; --text: #f5f5f7; --muted: #a1a1a6; --stage: #0f0f11;
+    --line: rgba(255, 255, 255, .12); --accent: #2f8bf5; --code: #2c2c2e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--text);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+}
+main { max-width: 1120px; margin: 0 auto; padding: 40px 24px 80px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 21px; line-height: 1.3; margin: 48px 0 6px; padding-top: 16px; border-top: 1px solid var(--line); }
+p, ul { margin: 8px 0; }
+li { margin: 4px 0; }
+a { color: var(--accent); }
+code { font: .88em ui-monospace, "SF Mono", Menlo, monospace; background: var(--code); padding: 1px 4px; border-radius: 4px; }
+.lede { font-size: 17px; color: var(--muted); }
+nav { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
+nav a { margin-right: 12px; white-space: nowrap; }
+.views { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 16px 0; }
+figure { margin: 0; background: var(--stage); border-radius: 14px; padding: 8px 8px 12px; max-width: 100%; }
+figure img { display: block; max-width: 100%; height: auto; }
+figcaption { font-size: 13px; line-height: 1.45; color: var(--muted); padding: 2px 16px 0; }
+figcaption b { color: var(--text); font-weight: 600; }
+.notes { font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+<h1>Cayk macOS Design</h1>
+<p class="lede">The menu bar app as it is built: a panel with a card per YubiKey, a Manage window per YubiKey, and Settings with a window for each way keys are used. One image per view, in <code>current/</code>. Proposed changes go in <code>proposals/</code>; see the <a href="README.md">README</a>.</p>
+<nav>
+  <a href="#panel">Panel</a><a href="#touch">Touch prompt</a><a href="#manage">Manage</a><a href="#sheets">Pair, Forget</a><a href="#ownership">Ownership</a><a href="#recovery">Recovery</a><a href="#keys">Keys</a><a href="#settings">Settings</a><a href="#agent">SSH agent</a><a href="#module">PKCS#11 module</a><a href="#conventions">Conventions</a>
+</nav>
+
+<h2 id="panel">Panel</h2>
+<p>The <code>MenuBarExtra</code> window, 320 points wide. Two groups, as Bluetooth settings has My Devices and Nearby Devices: <b>My YubiKeys</b> are the paired and owned ones, plugged in or not, and <b>Other YubiKeys</b> are plugged in and unknown. Each card is one row: the product name over a line saying what the YubiKey is to this Mac, <b>Manage…</b>, and at the edge the one verb that applies now. The verb is the everyday, safe action, so it has the outside place; Manage is rare and leads to what erases, so it sits inside. Hovering the name shows the serial number. <b>Pair…</b> opens the Manage window on its Pair sheet, so the panel holds no field. A YubiKey that fails attestation has an orange warning whose help tag is the problem. The panel reloads each time it opens and is disabled while a request is out.</p>
+<div class="views">
+  <figure><img src="current/panel.svg" alt="The panel with an owned YubiKey, a paired one and an unknown one"><figcaption><b>Owned, paired and unknown.</b> Disconnect ends the session; Pair… starts a pairing.</figcaption></figure>
+  <figure><img src="current/panel-disconnected.svg" alt="The panel with a YubiKey that is not connected, one that is not plugged in, and an unverified one"><figcaption><b>Not connected, not plugged in, and unverified.</b> The last action's error sits under its card until the next action. A paired YubiKey that is not plugged in is dimmed and has no verb. An unverified YubiKey is named plain "YubiKey", since the name is read with the attestation.</figcaption></figure>
+  <figure><img src="current/panel-lost-pin.svg" alt="The panel with owned YubiKeys whose stored PIN was lost"><figcaption><b>Stored PIN lost.</b> After this Mac's fingerprints change, an owned YubiKey needs recovery, or has lost ownership if recovery was off. Orange, with a warning, and no verb.</figcaption></figure>
+  <figure><img src="current/panel-busy.svg" alt="The panel with a spinner in the verb's place"><figcaption><b>Connecting or disconnecting.</b> A spinner takes the verb's place while the request is out.</figcaption></figure>
+  <figure><img src="current/panel-touch.svg" alt="The panel with a YubiKey's card waiting for a touch"><figcaption><b>Waiting for a touch.</b> While a YubiKey holds a signature until it is touched, its status says so in the accent color, a spinner takes the verb's place, and the card names the program that asked, who signed it and what started it. An unsigned program in that chain adds an orange warning. Details… closes the menu and opens the touch prompt with its details shown. The panel stays usable meanwhile: it does not reload while a YubiKey waits, since <code>caykd</code> answers nothing else until the wait ends. The menu bar icon becomes a tapping hand meanwhile.</figcaption></figure>
+  <figure><img src="current/panel-empty.svg" alt="The panel with no YubiKey"><figcaption><b>No YubiKey.</b> The only card when nothing is plugged in and nothing is paired.</figcaption></figure>
+  <figure><img src="current/panel-unreachable.svg" alt="The panel when the background service cannot be reached"><figcaption><b>Service unreachable.</b> Whether <code>caykd</code> awaits approval or is not answering, the panel has no status to show, so it points at Settings, which explains why.</figcaption></figure>
+</div>
+
+<h2 id="touch">Touch prompt</h2>
+<p>A borderless panel that floats above every window, under the middle of the menu bar, clear of notifications and of Cayk's own menu, for as long as a YubiKey holds a signature until it is touched. 380 points wide, 440 with details. It never becomes the key window, so it takes no keystroke from whatever started the signature. There is no button to approve with: the touch is the approval. What it approves depends on the slot's touch policy, and the prompt says which: "this one signature" when every signature needs a touch, or "this signature, and any other asked of this key in the next 15 seconds" when the touch is cached. The details repeat it in a Touch row. <b>Cancel</b> refuses the requester at once; the YubiKey blinks on for up to 15 seconds, other requests wait for it, and a touch then signs nothing anyone receives. A touch that never comes fails the signature after about 15 seconds and leaves the YubiKey connected. The panel can be turned off in Settings, and a notification turned on; the card in the menu always shows the same summary. <code>caykd</code> reports the wait, and the app, which must be running, draws all three.</p>
+<div class="views">
+  <figure><img src="current/touch.svg" alt="The touch prompt naming ssh, signed by Apple, started by Terminal, zsh and git"><figcaption><b>Summary.</b> The program that asked, its path and who signed it, then the chain that started it, outermost first, without launchd.</figcaption></figure>
+  <figure><img src="current/touch-details.svg" alt="The touch prompt with details shown"><figcaption><b>Show Details….</b> The requester's code signature; every process from launchd down, each with its process ID, signer and path; and the signature: the YubiKey, the key and its fingerprint, and for an SSH sign-in the user and the server's key. Rows with nothing known are left out.</figcaption></figure>
+</div>
+<div class="views">
+  <figure><img src="current/touch-unsigned.svg" alt="The touch prompt warning that an unsigned program started ssh"><figcaption><b>An unsigned ancestor.</b> The warning names the process nearest the requester that no certificate vouches for.</figcaption></figure>
+  <figure><img src="current/touch-unsigned-peer.svg" alt="The touch prompt for an unsigned requester"><figcaption><b>An unsigned requester.</b> One signed ad hoc reads "Ad hoc signed" and "is only ad hoc signed", since its identifier is its own claim.</figcaption></figure>
+  <figure><img src="current/touch-notification.svg" alt="The notification asking for a touch"><figcaption><b>Notification.</b> Off by default. It is withdrawn when the wait ends, and clicking it opens the prompt with details shown.</figcaption></figure>
+</div>
+
+<h2 id="manage">Manage window</h2>
+<p>Opened by <b>Manage…</b>, 440 points wide. Everything done to one YubiKey. <b>Connect</b> or <b>Disconnect</b> sits in the title row of a paired or owned one, and a spinner with the word for the request takes its place while one is out. It reads the status the panel already holds and never asks <code>caykd</code> to read the YubiKey. The Pairing group changes nothing on the YubiKey; the Ownership group erases it, and says so. A paired YubiKey's Secure channel row says SCP11b, or that there is none and why. The Keys group lists the keys, and for a paired or owned YubiKey ends in <b>Manage Keys…</b>, which opens the <a href="#keys">Keys window</a>.</p>
+<div class="views">
+  <figure><img src="current/manage.svg" alt="The Manage window for a paired YubiKey"><figcaption><b>Paired.</b> Status, each key as its slot and PIV name with a note for one SSH is not offered, Manage Keys…, Forget, and Take Ownership.</figcaption></figure>
+  <figure><img src="current/manage-no-channel.svg" alt="The Manage window for a YubiKey paired without a secure channel"><figcaption><b>Paired without a channel.</b> Firmware before 5.7.2 has no SCP11b key, so the row is orange and names the firmware.</figcaption></figure>
+  <figure><img src="current/manage-unknown.svg" alt="The Manage window for a YubiKey that is not paired"><figcaption><b>Not paired.</b> No Connection row, Pair in the Pairing group, and Take Ownership.</figcaption></figure>
+  <figure><img src="current/manage-unverified.svg" alt="The Manage window for a YubiKey that failed attestation"><figcaption><b>Unverified.</b> The problem in the Attestation row, no Keys group since none were read, and no Pair button. Taking ownership is the way to set up a YubiKey with no keys.</figcaption></figure>
+  <figure><img src="current/manage-unplugged.svg" alt="The Manage window after its YubiKey is unplugged"><figcaption><b>Not plugged in.</b> A paired YubiKey can still be forgotten. An unknown one that is unplugged while the window is open shows one line saying so.</figcaption></figure>
+</div>
+
+<h2 id="sheets">Pair and Forget</h2>
+<p>Sheets on the Manage window, so the panel never holds a field or a confirmation. The Pair sheet says that nothing on the YubiKey changes, and, when the firmware is too old for a secure channel, that the PIN will cross USB unencrypted. It stays open on an error so the PIN is corrected in place, and the field clears after each attempt; Touch ID appears over it after the PIN is accepted. Forget confirms with Cancel as the default button, since the Guidelines say a destructive action should not be.</p>
+<div class="views">
+  <figure><img src="current/pair.svg" alt="The Pair sheet with a PIN entered"><figcaption><b>Pair.</b> Return pairs, Escape cancels. The button is disabled while the field is empty.</figcaption></figure>
+  <figure><img src="current/pair-no-channel.svg" alt="The Pair sheet for a YubiKey on old firmware"><figcaption><b>No secure channel.</b> Shown before the PIN is typed, on firmware before 5.7.2.</figcaption></figure>
+  <figure><img src="current/pair-error.svg" alt="The Pair sheet after a wrong PIN"><figcaption><b>Wrong PIN.</b> Attestation problems and a cancelled Touch ID show here the same way.</figcaption></figure>
+  <figure><img src="current/forget.svg" alt="The Forget sheet"><figcaption><b>Forget.</b> Works with the YubiKey unplugged. The card shows the result; the sheet closes at once.</figcaption></figure>
+</div>
+
+<h2 id="ownership">Ownership</h2>
+<p>An owned YubiKey is one Cayk erased and set up: the PIN, PUK, management key, secure channel keys and SSH key are all Cayk's, and nobody is shown any of them. <b>Take Ownership…</b> confirms the erase in one sheet, which also asks whether to keep recovery, and then closes; the Manage window shows the progress and any error. Forgetting an owned YubiKey erases it, so its button and sheet say Forget and Erase. One that is not plugged in cannot be erased, and has a sheet of its own saying what that leaves behind. All three confirm with Cancel as the default button.</p>
+<div class="views">
+  <figure><img src="current/take-ownership.svg" alt="The Take Ownership sheet"><figcaption><b>Take Ownership.</b> Recovery is on unless unchecked.</figcaption></figure>
+  <figure><img src="current/take-ownership-no-recovery.svg" alt="The Take Ownership sheet with recovery unchecked"><figcaption><b>Recovery unchecked.</b> The note turns orange and says the choice is permanent.</figcaption></figure>
+  <figure><img src="current/manage-owned-busy.svg" alt="The Manage window while ownership is being taken"><figcaption><b>Taking ownership.</b> The request's word and a spinner in the title row.</figcaption></figure>
+  <figure><img src="current/manage-owned.svg" alt="The Manage window for an owned YubiKey"><figcaption><b>Owned.</b> SCP03 in the Secure channel row, a Recovery row and group, and no Pairing group.</figcaption></figure>
+  <figure><img src="current/forget-erase.svg" alt="The Forget and Erase sheet"><figcaption><b>Forget and Erase.</b> Names the SSH key that is destroyed.</figcaption></figure>
+  <figure><img src="current/manage-owned-unplugged.svg" alt="The Manage window for an owned YubiKey that is not plugged in"><figcaption><b>Owned, not plugged in.</b> Forget… only.</figcaption></figure>
+  <figure><img src="current/forget-unerased.svg" alt="The sheet for forgetting an owned YubiKey that is not plugged in"><figcaption><b>Forgetting it unplugged.</b> Nothing can be erased, so the YubiKey is left unusable until someone erases it.</figcaption></figure>
+  <figure><img src="current/manage-owned-unverified.svg" alt="The Manage window for an owned YubiKey whose channel will not open"><figcaption><b>Channel will not open.</b> Its Security Domain was reset elsewhere. Erase and Take Ownership… is the repair.</figcaption></figure>
+</div>
+
+<h2 id="recovery">Recovery</h2>
+<p>Adding or removing a fingerprint destroys the stored PIN. A paired YubiKey is simply paired again. Nobody knows an owned YubiKey's PIN, so what happens next depends on the choice made when ownership was taken. With recovery, <b>Recover…</b> sets a new PIN with the PUK Cayk keeps; its sheet has Recover as the default button, since nothing is destroyed. Without it, ownership is lost and both ways out erase the YubiKey. <b>Turn Off…</b> deletes the PUK and cannot be undone.</p>
+<div class="views">
+  <figure><img src="current/manage-needs-recovery.svg" alt="The Manage window for an owned YubiKey that needs recovery"><figcaption><b>Needs recovery.</b> No Connect button; the Connection row says why.</figcaption></figure>
+  <figure><img src="current/recover.svg" alt="The Recover sheet"><figcaption><b>Recover.</b> Touch ID or the Mac's password follows.</figcaption></figure>
+  <figure><img src="current/manage-ownership-lost.svg" alt="The Manage window for a YubiKey whose ownership is lost"><figcaption><b>Ownership lost.</b> No Recovery group. Erase and Take Ownership… or Forget and Erase….</figcaption></figure>
+  <figure><img src="current/recovery-off.svg" alt="The sheet that turns recovery off"><figcaption><b>Turn off recovery.</b> One way only, and Cancel is the default button.</figcaption></figure>
+</div>
+
+<h2 id="keys">Keys window</h2>
+<p>Opened by <b>Manage Keys…</b>, 660 points wide, a window of its own beside Manage since it has sheets. Slots at the left, the selected slot at the right. An owned YubiKey lists the four standard slots whether they hold a key or not, and any retired slot that does; a paired one lists only the slots that hold a key. The detail says what kind of key it is, whether Yubico vouches for it, and when it asks for Touch ID and a touch, in those words in place of PIV's PIN policy. <b>Offer this key to SSH</b> and <b>Comment</b> are kept on this Mac and change nothing on the YubiKey, so they work for a paired YubiKey too; the comment is saved on Return or when the field loses focus. Slot numbers are in upper case, as the NIST PIV standards write them.</p>
+<div class="views">
+  <figure><img src="current/keys.svg" alt="The Keys window for an owned YubiKey with the key in slot 9A selected"><figcaption><b>A key on an owned YubiKey.</b> Its public key as an <code>authorized_keys</code> line to copy or save, the attestation to save as PEM, and the two ways to end it. Delete is off for the only key, since attestation needs one, and on firmware before 5.7, where the row says so.</figcaption></figure>
+</div>
+<div class="views">
+  <figure><img src="current/keys-empty-slot.svg" alt="The Keys window with the empty slot 9C selected"><figcaption><b>An empty slot.</b> Says what a key made there would ask for, which is how the four slots differ.</figcaption></figure>
+  <figure><img src="current/keys-paired.svg" alt="The Keys window for a paired YubiKey with an imported key selected"><figcaption><b>An imported key on a paired YubiKey.</b> The origin is the warning, its rules are as reported, and it has no attestation. No Generate button and no Replace or delete group: a paired YubiKey is read-only.</figcaption></figure>
+</div>
+<p>Making, replacing and deleting a key are for an owned YubiKey. Each is confirmed in a sheet, then by Touch ID, and the sheet closes at once: the window's title row shows the progress and an error lands above <b>Done</b>. The YubiKey is disconnected by the write and stays so.</p>
+<div class="views">
+  <figure><img src="current/generate-key.svg" alt="The Generate Key sheet"><figcaption><b>Generate.</b> Opens on the selected slot, or the first empty one from the button under the list, with that slot's rules. The Slot menu also holds the empty retired slots. RSA 3072 and 4096 are listed on firmware 5.7.</figcaption></figure>
+  <figure><img src="current/replace-key.svg" alt="The sheet that confirms replacing a key"><figcaption><b>Replace.</b> A new key of the same type with the same rules. Cancel is the default button.</figcaption></figure>
+  <figure><img src="current/delete-key.svg" alt="The sheet that confirms deleting a key"><figcaption><b>Delete.</b> Names the key by its SSH comment.</figcaption></figure>
+</div>
+<ul class="notes">
+  <li><b>Not drawn.</b> An Ed25519 key, whose SSH group is the box, off and disabled, with a line saying such keys are not offered yet; an owned YubiKey that needs recovery, which shows the paired layout with a caption saying why; and the window with the YubiKey unplugged, which says to plug it in.</li>
+</ul>
+
+<h2 id="settings">Settings</h2>
+<p>Opened from the panel's footer, 420 points wide. Everything that is not about one YubiKey. Each <b>Use keys with</b> row opens that method's window in place of this one, and its <b>Done</b> comes back here. Disconnect settings go to <code>caykd</code> at once and apply to every YubiKey. <b>Touching</b> chooses how the app says a YubiKey needs a touch, beyond its card: the panel, on by default, and a notification, which asks macOS for permission when first turned on and says underneath when macOS has yet to be answered or refuses. Both are kept by the app. The background service's three states are explained only here.</p>
+<div class="views">
+  <figure><img src="current/settings.svg" alt="Settings with the service running"><figcaption><b>Running.</b> Login Items is where the service is turned off, so the button stays.</figcaption></figure>
+  <figure><img src="current/settings-needs-approval.svg" alt="Settings when the service needs approval in Login Items"><figcaption><b>Needs approval.</b></figcaption></figure>
+  <figure><img src="current/settings-not-responding.svg" alt="Settings when the service is not responding"><figcaption><b>Not responding.</b> Try again reloads.</figcaption></figure>
+</div>
+
+<h2 id="agent">SSH agent window</h2>
+<p>Cayk's own agent, 460 points wide. Nothing to install: the window is about pointing ssh at the socket. Every command is shown and copied, never run, and the lines for <code>~/.ssh/config</code> are copied too, never written. They name <code>$CAYK_AUTH_SOCK</code>, not the path, because launchd puts the socket under a new directory each login.</p>
+<div class="views">
+  <figure><img src="current/ssh-agent.svg" alt="The SSH agent window"><figcaption><b>On.</b> The socket path, the export line, the IdentityAgent row with Add…, and the per-signature Touch ID command.</figcaption></figure>
+  <figure><img src="current/ssh-agent-no-socket.svg" alt="The SSH agent window when launchd gave no socket"><figcaption><b>No socket.</b> The other groups are hidden.</figcaption></figure>
+</div>
+
+<h2 id="module">PKCS#11 module window</h2>
+<p>The module in the app bundle, 460 points wide, for <code>ssh -I</code>, <code>ssh-keygen -D</code> and the macOS <code>ssh-agent</code>, which only loads providers from <code>/usr/local/lib</code>. <b>Install…</b> and <b>Update…</b> show the administrator dialog. The <code>PKCS11Provider</code> block uses the installed copy when it is current, since it survives the app moving; otherwise the bundle path, with a note.</p>
+<div class="views">
+  <figure><img src="current/pkcs11-module.svg" alt="The PKCS#11 module window with nothing installed"><figcaption><b>Not installed.</b></figcaption></figure>
+  <figure><img src="current/pkcs11-module-installed.svg" alt="The PKCS#11 module window with the copy installed"><figcaption><b>Installed.</b> With the copy current there is no button, and the line under the name says Installed. The ssh-add command appears once a copy is there, and the config lines name the installed copy.</figcaption></figure>
+  <figure><img src="current/pkcs11-module-outdated.svg" alt="The PKCS#11 module window with an older copy installed"><figcaption><b>Older copy.</b> Update…. The config lines name the module in the app until the copy is current, with a note.</figcaption></figure>
+</div>
+
+<h2 id="conventions">Conventions</h2>
+<ul class="notes">
+  <li><b>Pair, connect, disconnect and forget</b> are the words of macOS Bluetooth, and the code's too, except that it says unpair for forget.</li>
+  <li><b>Actions on a YubiKey are bordered push buttons</b>, all alike: Manage… on the card, Pair…, Forget…, Manage Keys…, Take Ownership… and Forget and Erase… in the Manage window, and those of the Keys window. On the card they are small: Connect, Disconnect, Pair… and Manage….</li>
+  <li><b>The frequent, safe action sits outside; the rare or dangerous one inside.</b> On a card, Connect, Disconnect or Pair… is at the trailing edge and Manage… is to its left.</li>
+  <li><b>Prominence is for a dialog's default button only.</b> The panel has no default action and no prominent button. Pair's default is Pair; Forget's, and that of every sheet that erases, is Cancel. One prominent button per window.</li>
+  <li><b>Borderless text is navigation</b>: Settings… and Quit Cayk in the footer. Nothing that acts on a YubiKey is borderless.</li>
+  <li><b>Destructive actions</b> carry <code>role: .destructive</code> and confirm in a sheet before acting.</li>
+  <li><b>State is read from the line under the name.</b> The only glyph is the warning on a YubiKey that fails attestation, whose help tag is the problem.</li>
+  <li><b>The panel shows YubiKeys; Settings shows the app.</b> Problems with <code>caykd</code> are explained and fixed in Settings; the panel only points there.</li>
+  <li><b>Windows, not sheets on the panel.</b> The panel closes when anything else takes focus, so Manage, Keys, Settings and the method windows are windows of their own, centred, and the sheets hang on them. The model is owned by the app, so a request finishes after the panel has closed.</li>
+  <li><b>Nothing is run</b> but the administrator install, and nothing under <code>~/.ssh</code> is written. Commands and config lines are shown and copied; where a line goes in <code>~/.ssh/config</code> is the user's call.</li>
+</ul>
+</main>
+</body>
+</html>

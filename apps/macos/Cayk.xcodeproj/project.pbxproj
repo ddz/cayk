@@ -1,0 +1,560 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		A10000000000000000000002 /* CaykInstall in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000066 /* CaykInstall */; };
+		A10000000000000000000004 /* CaykXPC in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000067 /* CaykXPC */; };
+		A10000000000000000000006 /* cayk-pkcs11.dylib in Embed Libraries */ = {isa = PBXBuildFile; fileRef = A10000000000000000000017 /* cayk-pkcs11.dylib */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		A10000000000000000000007 /* CaykPKCS11Core in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000065 /* CaykPKCS11Core */; };
+		A10000000000000000000008 /* caykd.app in Embed Login Items */ = {isa = PBXBuildFile; fileRef = A10000000000000000000011 /* caykd.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, CodeSignOnCopy, ); }; };
+		A10000000000000000000009 /* org.theta44.cayk.daemon.plist in Copy Launch Agents */ = {isa = PBXBuildFile; fileRef = A10000000000000000000014 /* org.theta44.cayk.daemon.plist */; };
+		A1000000000000000000000B /* CaykKit in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000068 /* CaykKit */; };
+		A1000000000000000000000C /* CaykXPC in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000069 /* CaykXPC */; };
+		A1000000000000000000000D /* CaykAgent in Frameworks */ = {isa = PBXBuildFile; productRef = A1000000000000000000006A /* CaykAgent */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		A10000000000000000000021 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000091 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000074;
+			remoteInfo = CaykDaemon;
+		};
+		A10000000000000000000023 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = A10000000000000000000091 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = A10000000000000000000073;
+			remoteInfo = CaykPKCS11;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A10000000000000000000031 /* Embed Login Items */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Library/LoginItems;
+			dstSubfolderSpec = 1;
+			files = (
+				A10000000000000000000008 /* caykd.app in Embed Login Items */,
+			);
+			name = "Embed Login Items";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000032 /* Embed Libraries */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 6;
+			files = (
+				A10000000000000000000006 /* cayk-pkcs11.dylib in Embed Libraries */,
+			);
+			name = "Embed Libraries";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000033 /* Copy Launch Agents */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Library/LaunchAgents;
+			dstSubfolderSpec = 1;
+			files = (
+				A10000000000000000000009 /* org.theta44.cayk.daemon.plist in Copy Launch Agents */,
+			);
+			name = "Copy Launch Agents";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		A10000000000000000000010 /* Cayk.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Cayk.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000011 /* caykd.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = caykd.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A10000000000000000000012 /* Cayk.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Cayk.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000014 /* org.theta44.cayk.daemon.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = org.theta44.cayk.daemon.plist; sourceTree = "<group>"; };
+		A10000000000000000000017 /* cayk-pkcs11.dylib */ = {isa = PBXFileReference; explicitFileType = "compiled.mach-o.dylib"; includeInIndex = 0; path = "cayk-pkcs11.dylib"; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		A10000000000000000000045 /* Exceptions for "Cayk" folder in "Cayk" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A10000000000000000000071 /* Cayk */;
+		};
+		A10000000000000000000046 /* Exceptions for "CaykDaemon" folder in "CaykDaemon" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = A10000000000000000000074 /* CaykDaemon */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A10000000000000000000041 /* Cayk */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000045 /* Exceptions for "Cayk" folder in "Cayk" target */,
+			);
+			path = Cayk;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000042 /* CaykDaemon */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				A10000000000000000000046 /* Exceptions for "CaykDaemon" folder in "CaykDaemon" target */,
+			);
+			path = CaykDaemon;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000043 /* CaykPKCS11 */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CaykPKCS11;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		A10000000000000000000051 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000002 /* CaykInstall in Frameworks */,
+				A10000000000000000000004 /* CaykXPC in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000052 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A1000000000000000000000D /* CaykAgent in Frameworks */,
+				A1000000000000000000000B /* CaykKit in Frameworks */,
+				A1000000000000000000000C /* CaykXPC in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000053 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000000007 /* CaykPKCS11Core in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		A10000000000000000000081 = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000041 /* Cayk */,
+				A10000000000000000000042 /* CaykDaemon */,
+				A10000000000000000000043 /* CaykPKCS11 */,
+				A10000000000000000000082 /* LaunchAgents */,
+				A10000000000000000000012 /* Cayk.xcconfig */,
+				A10000000000000000000083 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		A10000000000000000000082 /* LaunchAgents */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000014 /* org.theta44.cayk.daemon.plist */,
+			);
+			path = LaunchAgents;
+			sourceTree = "<group>";
+		};
+		A10000000000000000000083 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				A10000000000000000000010 /* Cayk.app */,
+				A10000000000000000000011 /* caykd.app */,
+				A10000000000000000000017 /* cayk-pkcs11.dylib */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		A10000000000000000000071 /* Cayk */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A100000000000000000000B2 /* Build configuration list for PBXNativeTarget "Cayk" */;
+			buildPhases = (
+				A10000000000000000000085 /* Sources */,
+				A10000000000000000000051 /* Frameworks */,
+				A10000000000000000000087 /* Resources */,
+				A10000000000000000000031 /* Embed Login Items */,
+				A10000000000000000000033 /* Copy Launch Agents */,
+				A10000000000000000000032 /* Embed Libraries */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A10000000000000000000022 /* PBXTargetDependency */,
+				A10000000000000000000024 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000041 /* Cayk */,
+			);
+			name = Cayk;
+			packageProductDependencies = (
+				A10000000000000000000066 /* CaykInstall */,
+				A10000000000000000000067 /* CaykXPC */,
+			);
+			productName = Cayk;
+			productReference = A10000000000000000000010 /* Cayk.app */;
+			productType = "com.apple.product-type.application";
+		};
+		A10000000000000000000073 /* CaykPKCS11 */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A100000000000000000000B4 /* Build configuration list for PBXNativeTarget "CaykPKCS11" */;
+			buildPhases = (
+				A10000000000000000000089 /* Sources */,
+				A10000000000000000000053 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000043 /* CaykPKCS11 */,
+			);
+			name = CaykPKCS11;
+			packageProductDependencies = (
+				A10000000000000000000065 /* CaykPKCS11Core */,
+			);
+			productName = CaykPKCS11;
+			productReference = A10000000000000000000017 /* cayk-pkcs11.dylib */;
+			productType = "com.apple.product-type.library.dynamic";
+		};
+		A10000000000000000000074 /* CaykDaemon */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A100000000000000000000B3 /* Build configuration list for PBXNativeTarget "CaykDaemon" */;
+			buildPhases = (
+				A10000000000000000000086 /* Sources */,
+				A10000000000000000000052 /* Frameworks */,
+				A10000000000000000000088 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A10000000000000000000042 /* CaykDaemon */,
+			);
+			name = CaykDaemon;
+			packageProductDependencies = (
+				A1000000000000000000006A /* CaykAgent */,
+				A10000000000000000000068 /* CaykKit */,
+				A10000000000000000000069 /* CaykXPC */,
+			);
+			productName = caykd;
+			productReference = A10000000000000000000011 /* caykd.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		A10000000000000000000091 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = A100000000000000000000B1 /* Build configuration list for PBXProject "Cayk" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = A10000000000000000000081;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A10000000000000000000096 /* XCLocalSwiftPackageReference "Packages/CaykAgent" */,
+				A10000000000000000000092 /* XCLocalSwiftPackageReference "Packages/CaykKit" */,
+				A10000000000000000000094 /* XCLocalSwiftPackageReference "Packages/CaykPKCS11Core" */,
+				A10000000000000000000095 /* XCLocalSwiftPackageReference "Packages/CaykXPC" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A10000000000000000000083 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				A10000000000000000000071 /* Cayk */,
+				A10000000000000000000074 /* CaykDaemon */,
+				A10000000000000000000073 /* CaykPKCS11 */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		A10000000000000000000087 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000088 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		A10000000000000000000085 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000086 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A10000000000000000000089 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		A10000000000000000000022 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000074 /* CaykDaemon */;
+			targetProxy = A10000000000000000000021 /* PBXContainerItemProxy */;
+		};
+		A10000000000000000000024 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = A10000000000000000000073 /* CaykPKCS11 */;
+			targetProxy = A10000000000000000000023 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		A100000000000000000000C1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000012 /* Cayk.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		A100000000000000000000C2 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = A10000000000000000000012 /* Cayk.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+			};
+			name = Release;
+		};
+		A100000000000000000000C3 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Cayk/Cayk.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = Cayk/Info.plist;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).cayk";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		A100000000000000000000C4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Cayk/Cayk.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = Cayk/Info.plist;
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).cayk";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		A100000000000000000000C5 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = CaykDaemon/caykd.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = CaykDaemon/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Cayk;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).cayk.daemon";
+				PRODUCT_NAME = caykd;
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		A100000000000000000000C6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = CaykDaemon/caykd.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				INFOPLIST_FILE = CaykDaemon/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = Cayk;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(BUNDLE_ID_PREFIX).cayk.daemon";
+				PRODUCT_NAME = caykd;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		A100000000000000000000C7 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				EXECUTABLE_EXTENSION = dylib;
+				EXECUTABLE_PREFIX = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				OTHER_LDFLAGS = "-Wl,-exported_symbol,_C_GetFunctionList";
+				PRODUCT_NAME = "cayk-pkcs11";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		A100000000000000000000C8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				DYLIB_COMPATIBILITY_VERSION = 1;
+				DYLIB_CURRENT_VERSION = 1;
+				DYLIB_INSTALL_NAME_BASE = "@rpath";
+				EXECUTABLE_EXTENSION = dylib;
+				EXECUTABLE_PREFIX = "";
+				GENERATE_INFOPLIST_FILE = NO;
+				OTHER_LDFLAGS = "-Wl,-exported_symbol,_C_GetFunctionList";
+				PRODUCT_NAME = "cayk-pkcs11";
+				PROVISIONING_PROFILE_SPECIFIER = "";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		A100000000000000000000B1 /* Build configuration list for PBXProject "Cayk" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A100000000000000000000C1 /* Debug */,
+				A100000000000000000000C2 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A100000000000000000000B2 /* Build configuration list for PBXNativeTarget "Cayk" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A100000000000000000000C3 /* Debug */,
+				A100000000000000000000C4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A100000000000000000000B3 /* Build configuration list for PBXNativeTarget "CaykDaemon" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A100000000000000000000C5 /* Debug */,
+				A100000000000000000000C6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		A100000000000000000000B4 /* Build configuration list for PBXNativeTarget "CaykPKCS11" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A100000000000000000000C7 /* Debug */,
+				A100000000000000000000C8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A10000000000000000000096 /* XCLocalSwiftPackageReference "Packages/CaykAgent" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/CaykAgent;
+		};
+		A10000000000000000000092 /* XCLocalSwiftPackageReference "Packages/CaykKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/CaykKit;
+		};
+		A10000000000000000000094 /* XCLocalSwiftPackageReference "Packages/CaykPKCS11Core" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/CaykPKCS11Core;
+		};
+		A10000000000000000000095 /* XCLocalSwiftPackageReference "Packages/CaykXPC" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/CaykXPC;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A10000000000000000000065 /* CaykPKCS11Core */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaykPKCS11Core;
+		};
+		A10000000000000000000066 /* CaykInstall */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaykInstall;
+		};
+		A10000000000000000000067 /* CaykXPC */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaykXPC;
+		};
+		A10000000000000000000068 /* CaykKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaykKit;
+		};
+		A10000000000000000000069 /* CaykXPC */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaykXPC;
+		};
+		A1000000000000000000006A /* CaykAgent */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CaykAgent;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = A10000000000000000000091 /* Project object */;
+}

@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pair and Own</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #f5f5f7; --text: #1d1d1f; --muted: #6e6e73; --stage: #dfe0e4;
+  --line: rgba(0, 0, 0, .12); --accent: #0a66d8; --code: #ececf0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #1c1c1e; --text: #f5f5f7; --muted: #a1a1a6; --stage: #0f0f11;
+    --line: rgba(255, 255, 255, .12); --accent: #2f8bf5; --code: #2c2c2e;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--page); color: var(--text);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+}
+main { max-width: 1120px; margin: 0 auto; padding: 40px 24px 80px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 6px; }
+h2 { font-size: 21px; line-height: 1.3; margin: 48px 0 6px; padding-top: 16px; border-top: 1px solid var(--line); }
+p, ul { margin: 8px 0; }
+li { margin: 4px 0; }
+a { color: var(--accent); }
+code { font: .88em ui-monospace, "SF Mono", Menlo, monospace; background: var(--code); padding: 1px 4px; border-radius: 4px; }
+.lede { font-size: 17px; color: var(--muted); }
+nav { font-size: 14px; color: var(--muted); margin: 14px 0 0; }
+nav a { margin-right: 12px; white-space: nowrap; }
+.views { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; margin: 16px 0; }
+figure { margin: 0; background: var(--stage); border-radius: 14px; padding: 8px 8px 12px; max-width: 100%; }
+figure.now { opacity: .75; }
+figure img { display: block; max-width: 100%; height: auto; }
+figcaption { font-size: 13px; line-height: 1.45; color: var(--muted); padding: 2px 16px 0; }
+figcaption b { color: var(--text); font-weight: 600; }
+.notes { font-size: 14px; }
+.table { overflow-x: auto; }
+table { border-collapse: collapse; font-size: 14px; margin: 12px 0; }
+th, td { text-align: left; vertical-align: top; padding: 6px 14px 6px 0; border-bottom: 1px solid var(--line); }
+th { font-weight: 600; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main>
+<h1>Pair and Own</h1>
+<p class="lede">A proposal, 14 November 2026. Cayk takes the four verbs macOS Bluetooth uses, and tells a paired YubiKey, which Cayk only reads and uses, apart from an owned one, which Cayk erases, sets up and looks after. The <a href="../../index.html">current design</a> is shown dimmed where a view is replaced.</p>
+<nav>
+  <a href="#model">Model</a><a href="#panel">Panel</a><a href="#unknown">Unknown</a><a href="#paired">Paired</a><a href="#owned">Owned</a><a href="#recovery">Recovery</a><a href="#settings">Settings</a><a href="#removed">Removed and reworded</a>
+</nav>
+
+<h2 id="model">Model</h2>
+<div class="table">
+<table>
+  <tr><th>Today</th><th>Proposed</th><th>What it does</th></tr>
+  <tr><td>Adopt</td><td><b>Pair</b></td><td>Attest the YubiKey, take its PIN once, store it under Touch ID. Nothing is written to the YubiKey.</td></tr>
+  <tr><td>Unlock</td><td><b>Connect</b></td><td>Touch ID, VERIFY, and <code>caykd</code> holds the YubiKey so no other app can reach it.</td></tr>
+  <tr><td>Lock</td><td><b>Disconnect</b></td><td>End the verified session and let the YubiKey go.</td></tr>
+  <tr><td>Forget</td><td><b>Forget</b></td><td>Delete what this Mac keeps. For an owned YubiKey it also erases it.</td></tr>
+  <tr><td>Set Up, Reset PIV</td><td><b>Take Ownership</b></td><td>Erase the PIV applet and the Security Domain, then set everything up in one step.</td></tr>
+</table>
+</div>
+<div class="table">
+<table>
+  <tr><th></th><th>Paired</th><th>Owned, recoverable</th><th>Owned, non-recoverable</th></tr>
+  <tr><th>Starts with</th><td>Pair…, with your PIN</td><td>Take Ownership…, which erases</td><td>The same, with recovery unchecked</td></tr>
+  <tr><th>PIN</th><td>Yours</td><td>Random, never shown</td><td>Random, never shown</td></tr>
+  <tr><th>PUK</th><td>Untouched</td><td>Kept under Touch ID or the Mac's password</td><td>Random, then discarded</td></tr>
+  <tr><th>Secure channel</th><td>SCP11b from firmware 5.7.2, none below</td><td>SCP03</td><td>SCP03</td></tr>
+  <tr><th>Works elsewhere</th><td>Yes</td><td>No</td><td>No</td></tr>
+  <tr><th>Fingerprints change</th><td>Pair again</td><td>Recover… sets a new PIN</td><td>Ownership lost; erase</td></tr>
+  <tr><th>Ends with</th><td>Forget</td><td>Forget and Erase…</td><td>Forget and Erase…</td></tr>
+</table>
+</div>
+<ul class="notes">
+  <li><b>No migration.</b> A YubiKey adopted by the current build is forgotten there first, then paired.</li>
+  <li><b>Non-recoverable is permanent.</b> Recovery can be turned off later, never back on.</li>
+  <li><b>The reset rule changes.</b> Cayk resets the Security Domain in Take Ownership and Forget and Erase, and nowhere else. Pairing never touches it, so a Security Domain claimed by another tool no longer blocks pairing.</li>
+</ul>
+
+<h2 id="panel">Panel</h2>
+<p>Two groups, as Bluetooth settings has My Devices and Nearby Devices. A card says its state in words under the name, in place of the padlock, and carries the one verb that applies beside <b>Manage…</b>. A paired YubiKey that is not plugged in stays listed, dimmed, because it can now be forgotten without it. <b>Pair…</b> opens the Manage window with the Pair sheet on it, so the panel still holds no field.</p>
+<div class="views">
+  <figure><img src="panel.svg" alt="The proposed panel with an owned, a paired and an unknown YubiKey"><figcaption><b>Proposed.</b> Owned and connected, paired and not connected, and one this Mac does not know.</figcaption></figure>
+  <figure><img src="panel-attention.svg" alt="The proposed panel with YubiKeys that need attention"><figcaption><b>Needing attention.</b> An owned YubiKey after the fingerprints changed, an error under its card, a paired YubiKey that is unplugged, and one that fails attestation.</figcaption></figure>
+  <figure><img src="panel-empty.svg" alt="The proposed panel with nothing plugged in and nothing paired"><figcaption><b>Nothing paired, nothing plugged in.</b> "Connected" now means a session, so the card says plugged in.</figcaption></figure>
+  <figure class="now"><img src="../../current/panel.svg" alt="The current panel"><figcaption><b>Current.</b> State read from a padlock or a dashed circle.</figcaption></figure>
+</div>
+
+<h2 id="unknown">A YubiKey this Mac does not know</h2>
+<p>The Manage window offers both ways in. A YubiKey with keys on it can be paired as it is. One with no generated key has nothing to attest, so it can only be owned. The Pair sheet is the Adopt sheet with one more sentence; on firmware older than 5.7.2 it also says the PIN will cross USB unencrypted.</p>
+<div class="views">
+  <figure><img src="manage-unknown.svg" alt="The Manage window for an unknown YubiKey"><figcaption><b>Not paired.</b> Pair… and Take Ownership…, each saying what it changes.</figcaption></figure>
+  <figure><img src="manage-unknown-empty.svg" alt="The Manage window for a YubiKey with no keys"><figcaption><b>Nothing to attest.</b> No Pair group; ownership is the only way in.</figcaption></figure>
+  <figure class="now"><img src="../../current/manage-unknown.svg" alt="The current Manage window for an unknown YubiKey"><figcaption><b>Current.</b> Adopt…, with Set Up… and Reset PIV… below it.</figcaption></figure>
+</div>
+<div class="views">
+  <figure><img src="pair.svg" alt="The Pair sheet"><figcaption><b>Pair.</b> Return pairs, Escape cancels.</figcaption></figure>
+  <figure><img src="pair-no-channel.svg" alt="The Pair sheet on old firmware"><figcaption><b>No secure channel.</b> Shown before the PIN is typed, on firmware older than 5.7.2.</figcaption></figure>
+  <figure><img src="take-ownership.svg" alt="The Take Ownership sheet"><figcaption><b>Take Ownership.</b> One confirmation for the erase and the setup. Recovery is on unless unchecked; Cancel is the default button.</figcaption></figure>
+  <figure><img src="take-ownership-no-recovery.svg" alt="The Take Ownership sheet with recovery unchecked"><figcaption><b>Recovery unchecked.</b> The note turns orange and says the choice is permanent.</figcaption></figure>
+</div>
+
+<h2 id="paired">A paired YubiKey</h2>
+<p>Read-only: the window shows its keys and offers nothing that changes it. <b>Connect</b> or <b>Disconnect</b> sits in the title row. A Secure channel row says which channel protects the PIN, or that none does. Forget works with the YubiKey unplugged, since there is nothing on it to undo.</p>
+<div class="views">
+  <figure><img src="manage-paired.svg" alt="The Manage window for a paired YubiKey"><figcaption><b>Paired and connected.</b> Forget…, and Take Ownership… as the way to hand it to Cayk.</figcaption></figure>
+  <figure><img src="manage-paired-no-channel.svg" alt="The Manage window for a paired YubiKey on old firmware"><figcaption><b>No secure channel.</b> Firmware 5.7.1, as on the YubiKey 5C Nano this was measured on.</figcaption></figure>
+  <figure><img src="manage-unplugged.svg" alt="The Manage window for a paired YubiKey that is not plugged in"><figcaption><b>Not plugged in.</b> Still listed, and still forgettable.</figcaption></figure>
+  <figure><img src="forget.svg" alt="The Forget sheet for a paired YubiKey"><figcaption><b>Forget.</b> Says that the YubiKey itself is unchanged.</figcaption></figure>
+  <figure class="now"><img src="../../current/manage.svg" alt="The current Manage window for an adopted YubiKey"><figcaption><b>Current.</b> Adopted, with the PIV applet actions.</figcaption></figure>
+</div>
+
+<h2 id="owned">An owned YubiKey</h2>
+<p>Cayk holds its PIN, PUK, management key and channel keys, and nothing else does. A Recovery row says whether a fingerprint change can be survived. Forgetting it erases it; if it is not plugged in, the sheet says what is left behind.</p>
+<div class="views">
+  <figure><img src="manage-owned.svg" alt="The Manage window for an owned YubiKey"><figcaption><b>Owned and connected.</b> Turn Off… makes it non-recoverable, after a confirmation.</figcaption></figure>
+  <figure><img src="forget-erase.svg" alt="The Forget and Erase sheet"><figcaption><b>Forget and Erase.</b> Names the SSH key that is destroyed.</figcaption></figure>
+  <figure><img src="forget-owned-unplugged.svg" alt="The Forget sheet for an owned YubiKey that is not plugged in"><figcaption><b>Forgetting it unplugged.</b> Nothing can be erased, so the YubiKey is left unusable until someone erases it.</figcaption></figure>
+  <figure><img src="recovery-off.svg" alt="The sheet that turns recovery off"><figcaption><b>Turn off recovery.</b> One way only.</figcaption></figure>
+</div>
+
+<h2 id="recovery">After the fingerprints change</h2>
+<p>Adding or removing a fingerprint destroys the stored PIN. A paired YubiKey is paired again with the PIN its owner knows. Nobody knows an owned YubiKey's PIN, so what happens next depends on the choice made when ownership was taken.</p>
+<div class="views">
+  <figure><img src="manage-owned-needs-recovery.svg" alt="The Manage window for an owned YubiKey that needs recovery"><figcaption><b>Recoverable.</b> The PUK survived, so Recover… can set a new PIN.</figcaption></figure>
+  <figure><img src="recover.svg" alt="The Recover sheet"><figcaption><b>Recover.</b> Touch ID or the Mac's password follows.</figcaption></figure>
+  <figure><img src="manage-owned-lost.svg" alt="The Manage window for an owned YubiKey whose ownership is lost"><figcaption><b>Non-recoverable.</b> Both ways out erase the YubiKey; neither needs a credential.</figcaption></figure>
+</div>
+
+<h2 id="settings">Settings</h2>
+<p>The Locking group becomes Disconnecting, with the same two controls. The rest of the window is as it is today.</p>
+<div class="views">
+  <figure><img src="settings.svg" alt="The proposed Settings window"><figcaption><b>Proposed.</b> Disconnect after, and Disconnect when sleeping.</figcaption></figure>
+  <figure class="now"><img src="../../current/settings.svg" alt="The current Settings window"><figcaption><b>Current.</b></figcaption></figure>
+</div>
+
+<h2 id="removed">Removed and reworded</h2>
+<ul class="notes">
+  <li><b>The Setup window goes.</b> Take Ownership does the reset, the PIN, PUK and management key, and the SSH key in slot 9a in one confirmed step, with nothing typed.</li>
+  <li><b>Reset PIV… goes.</b> Cayk erases only as part of taking or giving up ownership.</li>
+  <li><b>The padlock goes.</b> The card says Connected or Not connected, and a button connects or disconnects. The convention that state is read from the glyph becomes state read from the line under the name; the warning triangle stays.</li>
+  <li><b>Copy elsewhere.</b> The SSH agent window says "the keys of paired YubiKeys" and "Touch ID connects a YubiKey on first use". Errors say pair where they say adopt. <code>ssh-add -x</code> still locks the agent, which is SSH's word, and disconnects every YubiKey.</li>
+  <li><b>Not drawn.</b> The spinner in a Connect or Disconnect button while the request is out, and the progress of Take Ownership.</li>
+</ul>
+</main>
+</body>
+</html>

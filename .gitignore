@@ -1,3 +1,12 @@
 .DS_Store
+*.provisionprofile
+
+/apps/macos/build/
+/apps/macos/probes/*/build/
+/apps/macos/DerivedData/
+/apps/macos/**/.build/
+/apps/macos/**/.swiftpm/
+/apps/macos/**/xcuserdata/
+/apps/macos/**/*.xcuserstate
 /cayk
 /result

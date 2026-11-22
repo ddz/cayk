@@ -64,6 +64,8 @@
             mainProgram = "cayk";
           };
         };
+
+      macPkgs = nixpkgs.legacyPackages.aarch64-darwin;
     in
     {
       # `nix run . -- ca public-key` runs any of the authority's
@@ -110,21 +112,39 @@
         }
       );
 
-      devShells = forAllSystems (pkgs: {
-        # For working on cayk: Go, what cgo links, and the OpenSSL its
-        # tests' TPM links.
-        default = pkgs.mkShell {
-          inputsFrom = [ (cayk' pkgs) ];
-          packages = [
-            pkgs.gopls
-            pkgs.openssh
-          ];
-          # As `nix run .#sign` does, so that a cayk built in this shell
-          # keeps the same ledger.
-          shellHook = ''
-            export CAYK_DATA="''${CAYK_DATA:-$PWD}"
-          '';
-        };
-      });
+      devShells =
+        nixpkgs.lib.recursiveUpdate
+          # The shells that are not tied to the Mac.
+          (forAllSystems (pkgs: {
+            # For working on cayk: Go, what cgo links, and the OpenSSL
+            # its tests' TPM links.
+            default = pkgs.mkShell {
+              inputsFrom = [ (cayk' pkgs) ];
+              packages = [
+                pkgs.gopls
+                pkgs.openssh
+              ];
+              # As `nix run .#sign` does, so that a cayk built in this
+              # shell keeps the same ledger.
+              shellHook = ''
+                export CAYK_DATA="''${CAYK_DATA:-$PWD}"
+              '';
+            };
+          }))
+          {
+            # Xcode is not in the Nix store, so this selects the
+            # installed copy. NoCC keeps Nix's compiler and SDK
+            # variables out of xcodebuild.
+            aarch64-darwin.macos = macPkgs.mkShellNoCC {
+              # ykman, for reading a YubiKey's state before and after a
+              # test on hardware.
+              packages = [ macPkgs.yubikey-manager ];
+
+              shellHook = ''
+                unset SDKROOT
+                export DEVELOPER_DIR=/Applications/Xcode-beta.app/Contents/Developer
+              '';
+            };
+          };
     };
 }
