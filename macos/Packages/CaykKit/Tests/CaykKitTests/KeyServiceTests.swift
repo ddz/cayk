@@ -1998,7 +1998,7 @@ private func slots(of status: YubiKeyStatus?) -> [SlotSummary] {
             try await fixture.service.generateKey(serial: serial, request: KeyRequest(slot: 0x9C))
         }
         await #expect(throws: DaemonError.noYubiKey) {
-            try await fixture.service.attestation(serial: serial, slot: 0x9A)
+            try await fixture.service.attestedKey(serial: serial, slot: 0x9A)
         }
     }
 
@@ -2036,8 +2036,11 @@ private func slots(of status: YubiKeyStatus?) -> [SlotSummary] {
         await fixture.card.installAttestationIntermediate()
         let reads = fixture.vault.reads
 
-        let pem = try await fixture.service.attestation(serial: serial, slot: 0x9A)
+        let key = try await fixture.service.attestedKey(serial: serial, slot: 0x9A)
+        let pem = key.attestation
 
+        #expect(key.publicKey.hasPrefix("ecdsa-sha2-nistp256 "))
+        #expect(key.publicKey.hasSuffix(" Authentication 9A (YubiKey \(serial))\n"))
         #expect(pem == KeyManagement.pem(FakeCard.attestation(of: 0x9A)) + KeyManagement.pem(FakeCard.attestationIntermediate))
         #expect(pem.hasPrefix("-----BEGIN CERTIFICATE-----\n"))
         #expect(pem.hasSuffix("-----END CERTIFICATE-----\n"))
@@ -2051,7 +2054,7 @@ private func slots(of status: YubiKeyStatus?) -> [SlotSummary] {
         let service = paired.service()
         _ = try await service.connect(serial: serial)
 
-        let pem = try await service.attestation(serial: serial, slot: 0x9A)
+        let pem = try await service.attestedKey(serial: serial, slot: 0x9A).attestation
 
         #expect(pem.contains("BEGIN CERTIFICATE"))
         #expect(try await service.status()?.isConnected == true)
@@ -2065,10 +2068,10 @@ private func slots(of status: YubiKeyStatus?) -> [SlotSummary] {
         let service = paired.service()
 
         await #expect(throws: KeyManagementError.notAttestable(slot: 0x9D)) {
-            try await service.attestation(serial: serial, slot: 0x9D)
+            try await service.attestedKey(serial: serial, slot: 0x9D)
         }
         await #expect(throws: KeyManagementError.slotEmpty(slot: 0x9C)) {
-            try await service.attestation(serial: serial, slot: 0x9C)
+            try await service.attestedKey(serial: serial, slot: 0x9C)
         }
         #expect(await paired.card.attestations == 0)
     }
@@ -2079,7 +2082,7 @@ private func slots(of status: YubiKeyStatus?) -> [SlotSummary] {
         let service = makeService(cards: [card])
 
         await #expect(throws: DaemonError.notPaired) {
-            try await service.attestation(serial: serial, slot: 0x9A)
+            try await service.attestedKey(serial: serial, slot: 0x9A)
         }
         #expect(await card.attestations == 0)
     }

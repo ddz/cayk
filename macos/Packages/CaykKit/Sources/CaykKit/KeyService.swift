@@ -315,11 +315,12 @@ public actor KeyService<Vault: PINVault, Attestor: KeyAttestor, Connector: YubiK
         }
     }
 
-    /// The attestation of the key in `slot` of the paired or owned, plugged-in YubiKey with
-    /// `serial`, as PEM. See ``KeyManagement/attestation(of:with:)``. A connected YubiKey stays
-    /// connected.
-    public func attestation(serial: UInt, slot: UInt8) async throws -> String {
-        try await serially { try await $0.attestationNow(serial: serial, slot: slot) }
+    /// The key in `slot` of the paired or owned, plugged-in YubiKey with `serial`, as a
+    /// certificate authority is shown it: its public key under the comment this Mac keeps for it,
+    /// and its attestation, read now. See ``KeyManagement/attestation(of:with:)``. A connected
+    /// YubiKey stays connected.
+    public func attestedKey(serial: UInt, slot: UInt8) async throws -> AttestedKey {
+        try await serially { try await $0.attestedKeyNow(serial: serial, slot: slot) }
     }
 
     /// Disconnects every connected YubiKey.
@@ -893,22 +894,33 @@ public actor KeyService<Vault: PINVault, Attestor: KeyAttestor, Connector: YubiK
         throw DaemonError.noYubiKey
     }
 
-    private func attestationNow(serial: UInt, slot: UInt8) async throws -> String {
+    private func attestedKeyNow(serial: UInt, slot: UInt8) async throws -> AttestedKey {
         for device in try await currentDevices() {
             if let yubiKey = connected[device] {
                 guard yubiKey.status.serial == serial else { continue }
-                return try await KeyManagement.attestation(of: slot, with: yubiKey.piv)
+                return try await attestedKey(serial: serial, slot: slot, with: yubiKey.piv)
             }
             if let status = remembered[device], status.serial != serial { continue }
-            let pem: String? = try await withConnection(to: device) { connection in
+            let key: AttestedKey? = try await withConnection(to: device) { connection in
                 let known = try await knownKeys(connection)
                 guard known.serial == serial else { return nil }
                 guard known.isKnown else { throw DaemonError.notPaired }
-                return try await KeyManagement.attestation(of: slot, with: known.piv)
+                return try await attestedKey(serial: serial, slot: slot, with: known.piv)
             }
-            if let pem { return pem }
+            if let key { return key }
         }
         throw DaemonError.noYubiKey
+    }
+
+    private func attestedKey(serial: UInt, slot: UInt8, with piv: PIVSession) async throws -> AttestedKey {
+        let (publicKey, certificates) = try await KeyManagement.attestation(of: slot, with: piv)
+        let comment =
+            (try? relationships.record(serial: serial))?.settings(slot: slot).comment
+            ?? PIVSlots.defaultComment(slot: slot, serial: serial)
+        guard let line = publicKey.sshPublicKey?.authorizedKey(comment: comment) else {
+            throw DaemonError.other("SSH has no use for the key in slot \(PIVSlots.number(slot)), so there is nothing to certify.")
+        }
+        return AttestedKey(publicKey: line + "\n", attestation: certificates)
     }
 
     private func pairNow(serial: UInt, pin: String) async throws -> YubiKeyStatus {
@@ -1205,6 +1217,14 @@ private struct SlotKey {
         }
     }
 
+}
+
+/// A key as a certificate authority is shown it.
+public struct AttestedKey: Equatable, Sendable {
+    /// The key as a `.pub` file: one `authorized_keys` line.
+    public let publicKey: String
+    /// The slot's attestation certificate, then the certificate that signed it, as PEM.
+    public let attestation: String
 }
 
 extension PIV.Slot {

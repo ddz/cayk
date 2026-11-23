@@ -94,10 +94,13 @@ public struct KeyManagement: Sendable {
         try? await piv.deleteCertificate(in: slot)
     }
 
-    /// The attestation of the key in `slot`, then the certificate that signed it, as PEM: what a
-    /// certificate authority or an auditor checks against Yubico's root. Nothing is written, and
-    /// `piv` may be a session on a paired YubiKey.
-    public static func attestation(of number: UInt8, with piv: PIVSession) async throws -> String {
+    /// The public key of the key in `slot`, and its attestation, then the certificate that signed
+    /// it, as PEM: what a certificate authority or an auditor checks against Yubico's root.
+    /// Nothing is written, and `piv` may be a session on a paired YubiKey.
+    public static func attestation(
+        of number: UInt8,
+        with piv: PIVSession
+    ) async throws -> (publicKey: PublicKey, certificates: String) {
         let slot = try keySlot(number)
         guard let metadata = try? await piv.getMetadata(in: slot) else {
             throw KeyManagementError.slotEmpty(slot: number)
@@ -110,7 +113,7 @@ public struct KeyManagement: Sendable {
             throw KeyManagementError.unsupportedByFirmware
         }
         let intermediate = try await piv.getCertificate(in: .attestation)
-        return pem(certificate.der) + pem(intermediate.der)
+        return (metadata.publicKey, pem(certificate.der) + pem(intermediate.der))
     }
 
     static func pem(_ der: Data) -> String {

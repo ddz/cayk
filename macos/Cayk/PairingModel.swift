@@ -275,14 +275,14 @@ final class PairingModel {
         }
     }
 
-    /// A key's attestation and the certificate that signed it, as PEM, or nil with the error
-    /// under the YubiKey's card.
-    func attestation(serial: UInt, slot: UInt8) async -> String? {
-        var pem: String?
-        await perform(for: serial, label: "Reading the attestation…") {
-            pem = try await self.daemon.call { $0.attestation(serial: UInt64(serial), slot: slot, reply: $1) }
+    /// What a certificate authority needs to certify a key, or nil with the error under the
+    /// YubiKey's card.
+    func certificateRequest(serial: UInt, slot: UInt8) async -> CertificateRequest? {
+        var request: CertificateRequest?
+        await perform(for: serial, label: "Making the request…") {
+            request = try await self.daemon.call { $0.certificateRequest(serial: UInt64(serial), slot: slot, reply: $1) }
         }
-        return pem
+        return request
     }
 
     func setDisconnectSettings(_ settings: DisconnectSettings) async {
@@ -486,6 +486,10 @@ final class PairingModel {
             "This YubiKey's firmware can't do that. Deleting a key, and RSA 3072 and 4096, need firmware 5.7."
         case DaemonError.touchNotGiven:
             "The YubiKey wasn't touched in time."
+        case DaemonError.appAttestUnsupported:
+            "Apple's App Attest isn't available to Cayk on this Mac, so it can't vouch for a request."
+        case DaemonError.appAttestUnreachable:
+            "Apple's App Attest servers couldn't be reached. The first request Cayk makes on a Mac needs the internet; later ones don't."
         case DaemonError.canceledByUser:
             "Touch ID was canceled."
         case DaemonError.biometryUnavailable:
