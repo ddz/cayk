@@ -114,7 +114,8 @@ It accepts `caykd` as this repository builds it, App ID `TBB7ALYZ7D.org.theta44.
 Apple's production environment. `--app-id` names another build and `--allow-development` accepts
 a key from the development environment. It trusts Apple's App Attestation Root CA and the four
 Yubico PIV attestation authorities `caykd` pins; `--apple-root` and `--yubico-ca` replace them. It
-has been run against requests made up for the purpose, not yet against one from a YubiKey.
+verified a request from a YubiKey 5C Nano on firmware 5.7.1 on 2026-11-23, and requests made up to
+fail each check. A leaf certificate that has expired is reported in a note, not as a failure.
 
 ### 1. The YubiKey attestation
 
@@ -144,9 +145,11 @@ This is Apple's procedure for an attestation object, with the client data hash
 5. Check that the counter in `authData` is 0, and that the `aaguid` is `appattest` followed by
    seven zero bytes. `appattestdevelop` marks a key from Apple's development environment.
 
-The leaf certificate's validity period has not been checked for these files. If it is short, the
-CA has to verify the chain as of the time the key was attested rather than the time of
-verification.
+The leaf certificate is short-lived: on the one request checked, it was valid for three days,
+starting a day before Apple attested the key. Cayk attests its key once and reuses it, so most
+requests arrive after that certificate has expired. A CA therefore verifies the chain as of the
+leaf certificate's own start date, not the time of verification, and should expect the root and
+the intermediate to be valid at both.
 
 ### 3. Cayk's assertion over the YubiKey attestation
 
@@ -186,11 +189,17 @@ satisfy its PIN and touch policies.
 - **That the key is still on that Mac's YubiKey.** The request is a statement about the moment it
   was made.
 
-## Not yet checked
+## Checked, and not yet
 
-- The whole flow has not been run on a YubiKey: the code builds and its unit tests pass, but
-  **Save Request…** itself is unexercised.
-- That the attestation certificate's serial number is random has not been confirmed here by
-  attesting the same slot twice.
-- App Attest was only tried with development signing. A Developer ID signed, notarized Cayk is
-  untested.
+Checked on 2026-11-23 with a YubiKey 5C Nano (firmware 5.7.1, slot 9A, ECDSA P-384) and a
+development-signed Cayk: **Save Request…** saved the archive, the verifier accepted
+it against the pinned roots, the App Attest key was attested in Apple's production environment,
+and `ssh-keygen -s` signed the public key.
+
+Not yet checked:
+
+- That the attestation certificate's serial number differs each time, by attesting the same slot
+  twice. The one seen was 16 random-looking bytes.
+- A request verified after its App Attest leaf certificate expired.
+- A YubiKey on firmware 5.7.4 or later, whose chain runs through Yubico's intermediates.
+- A Developer ID signed, notarized Cayk. App Attest was only tried with development signing.

@@ -336,12 +336,13 @@ def verify_app_attest(contents, pem, root, app_id, allow_development, now, repor
     require(is_issued_by(credential, intermediate), "The App Attest key's certificate is not signed by Apple's intermediate.")
     for name, certificate in (("root", root), ("intermediate", intermediate)):
         require(is_valid_at(certificate, now), f"Apple's App Attest {name} certificate is not valid now.")
-    # The key's certificate is checked as of when Apple issued it, since a request may be
-    # verified long after the key was attested.
+    # The key's certificate lasts three days, and a request may be verified long after the key
+    # was attested, so it is checked as of its own first day.
     require(is_valid_at(intermediate, not_before(credential)), "The App Attest key was certified outside its issuer's lifetime.")
-    report("App Attest key attested", utc(not_before(credential)))
+    # Apple dates the certificate from a day before it attests the key, and for three days.
+    report("App Attest key certificate", f"{utc(not_before(credential))} to {utc(not_after(credential))}")
     if not is_valid_at(credential, now):
-        report("Note", f"the App Attest key's certificate expired on {utc(not_after(credential))}")
+        report("Note", "that certificate has expired, as is usual: it was checked as of its first day")
 
     nonce = sha256(authenticator_data + sha256(KEY_ATTESTATION_CLIENT_DATA))
     # SEQUENCE { [1] { OCTET STRING nonce } }
