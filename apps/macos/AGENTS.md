@@ -346,8 +346,13 @@ copied as a resource.
   identifier and attestation, in its defaults; later requests need no network. A key the system
   calls invalid is replaced once. App Attest ran from a sandboxed launchd agent signed with the
   wildcard development profile, with no entitlement, in a probe on 2026-11-15, and attested in
-  Apple's production environment. Not checked: any of this in `caykd` itself, Developer ID
-  signing, and what `ssh-keygen -s` and a verifier make of a real request.
+  Apple's production environment. Checked on the YubiKey 5C Nano (serial 32128117,
+  firmware 5.7.1, slot 9A) on 2026-11-23: Save Request… saved the archive from the installed
+  build, `scripts/verify-request.py` (`nix run ..#verify`) accepted it against the pinned Yubico
+  and Apple roots, and `ssh-keygen -s` signed its public key. Apple's certificate for the App
+  Attest key lasts three days, so a verifier checks it as of its first day. Not checked:
+  Developer ID signing, a second request to see the attestation serial change, and an invalid
+  key being replaced.
 - **Only known keys.** `caykd` lists and signs with the keys of paired and owned YubiKeys only,
   read from slot metadata. An unknown YubiKey's slots are never read for SSH; the menu's status
   reads its attestations, which need no PIN.
