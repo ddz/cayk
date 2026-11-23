@@ -77,7 +77,7 @@ requirements against the system's OpenSSH binaries. `CaykAgent` tests drive the 
 keys, and serve a socket to the system's `ssh-add`, which lists, signs, locks, adds the provider
 with destination constraints and certificates `ssh-keygen` signed, all through an askpass script.
 Session bindings are tested with keys the tests sign with, since they need no server. None covers
-entitlements, XPC, the keychain, Touch ID or launchd's socket, so changes there need a manual run
+entitlements, XPC, the keychain, Touch ID, App Attest or launchd's socket, so changes there need a manual run
 on hardware.
 
 Install, only after a successful build:
@@ -109,11 +109,11 @@ launchctl print gui/$(id -u)/org.theta44.cayk.daemon
 | --- | --- |
 | `Cayk/` | Menu bar app. Registers `caykd`, shows a row per YubiKey and pairs them through it, shows the touch prompt (`TouchModel`, `TouchPromptView`), shows and manages a YubiKey's keys (`KeysView`, `KeyDialogs`), installs the PKCS#11 module. `design/index.html` shows every view as built. |
 | `design/` | Mockups of every view as SVG, rendered from `design/current/views.py` by `design/tools/mockup.py`, and `design/index.html`, which shows them. Proposed iterations go in `design/proposals/`; see `design/README.md`. |
-| `CaykDaemon/` | `caykd.app`, in `Contents/Library/LoginItems`. XPC listeners and the agent socket; the only target that links YubiKit. `AgentSupport.swift` adapts `KeyService` to the agent. |
+| `CaykDaemon/` | `caykd.app`, in `Contents/Library/LoginItems`. XPC listeners and the agent socket; the only target that links YubiKit. `AgentSupport.swift` adapts `KeyService` to the agent. `AppAttest.swift` vouches for a certificate request with App Attest. |
 | `LaunchAgents/` | `caykd`'s launchd property list, copied to `Contents/Library/LaunchAgents`. |
 | `CaykPKCS11/`, `Packages/CaykPKCS11Core/` | PKCS#11 module, `cayk-pkcs11.dylib`, in `Contents/MacOS`. An XPC client of `caykd`. |
 | `Packages/CaykKit/` | `CaykKit`: key service, PIN vault, relationship records, pairing, Security Domain key pinning, ownership, key management, secure channel key store and provisioning, PUK store, attestation, connect logic. `CaykInstall`: dylib installer. |
-| `Packages/CaykXPC/` | XPC protocols, wire types, including who asked for a signature that waits for a touch, slot names and default rules (`PIVSlots`), key settings and the SSH encoding of a public key (`Keys.swift`), code signing requirements and the client. No YubiKit. |
+| `Packages/CaykXPC/` | XPC protocols, wire types, including who asked for a signature that waits for a touch, slot names and default rules (`PIVSlots`), key settings and the SSH encoding of a public key (`Keys.swift`), a certificate request's files and the zip archive of them, code signing requirements and the client. No YubiKit. |
 | `Packages/CaykAgent/` | The SSH agent protocol (RFC 9987) and its socket server, over an `AgentBackend`. Foundation, CryptoKit and Security only, plus `CCodeSigning`, a header that declares the kernel's `csops` calls. |
 | `Cayk.xcconfig` | Signing and build settings shared by every target, including Enhanced Security. |
 | `Cayk.xcodeproj/project.xcworkspace/xcshareddata/WorkspaceSettings.xcsettings` | Makes the Swift packages build arm64e, which no xcconfig can. |
@@ -324,14 +324,30 @@ copied as a resource.
   window saved; deleting it left 9A alone and `ykman`'s output as it was before; and replacing
   the 9A key gave a new fingerprint under the same comment and rules, which signed. PIN and PUK
   retries stayed at 3 of 3 throughout. Not checked on hardware: a canceled Touch ID, rules
-  changed in the Generate sheet, P-384 and RSA, a retired slot, Save Attestation and what its
-  PEM holds, Copy Public Key, and turning a key's offer off or changing its comment.
+  changed in the Generate sheet, P-384 and RSA, a retired slot, Save Request and what its
+  archive holds, Copy Public Key, and turning a key's offer off or changing its comment.
 - **Exporting.** The Keys window copies or saves a key's public key as an `authorized_keys`
-  line, encoded in `CaykXPC` and checked in its tests against lines `ssh-keygen` printed, and
-  saves its attestation: the slot's attestation certificate and the certificate in slot F9 that
-  signed it, as PEM, read by `caykd` on request. That is a read, allowed for a paired YubiKey,
-  and a connected YubiKey stays connected. An imported key has none. The status sent to the app
-  carries each key's type and public key, read from slot metadata when the YubiKey is attested.
+  line, encoded in `CaykXPC` and checked in its tests against lines `ssh-keygen` printed. The
+  status sent to the app carries each key's type and public key, read from slot metadata when the
+  YubiKey is attested.
+- **Certificate requests.** **Save Request…** in the Keys window saves what an SSH certificate
+  authority needs to certify a key, as a zip archive of three files: the `.pub` file
+  `ssh-keygen -s` signs; the slot's attestation certificate and the certificate in slot F9 that
+  signed it, as PEM; and an App Attest file with `caykd`'s key identifier, Apple's attestation of
+  that key and an assertion whose client data hash is the SHA-256 of the PEM file as written.
+  `docs/certificate-request.md` is the format and how a CA verifies it; change the two together.
+  `caykd` makes all three from one attestation (`KeyService.attestedKey`, then `AppAttestor` in
+  `CaykDaemon/AppAttest.swift`), because a YubiKey signs a new attestation certificate each time
+  it is asked and the assertion fits only the one it was made over. The app only zips them
+  (`CertificateRequest.archive`, with `ZipArchive`, which stores the files uncompressed). Reading
+  the attestation is a read, allowed for a paired YubiKey, and a connected YubiKey stays
+  connected; an imported key has no request, nor has a key SSH has no encoding for. `caykd` has
+  one App Attest key, made and attested by Apple's servers on the first request and kept, by
+  identifier and attestation, in its defaults; later requests need no network. A key the system
+  calls invalid is replaced once. App Attest ran from a sandboxed launchd agent signed with the
+  wildcard development profile, with no entitlement, in a probe on 2026-11-15, and attested in
+  Apple's production environment. Not checked: any of this in `caykd` itself, Developer ID
+  signing, and what `ssh-keygen -s` and a verifier make of a real request.
 - **Only known keys.** `caykd` lists and signs with the keys of paired and owned YubiKeys only,
   read from slot metadata. An unknown YubiKey's slots are never read for SSH; the menu's status
   reads its attestations, which need no PIN.

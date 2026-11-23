@@ -597,10 +597,11 @@ def ssh_group(offered=True, comment="Authentication 9A (YubiKey 12345678)", key=
     ], spacing=8))
 
 
-ATTESTATION = GroupBox("Attestation", ActionRow(
-    "Yubico's certificate that this key was made on YubiKey 12345678 and can't leave it, with its "
-    "Touch ID and touch rules. A certificate authority or an auditor can check it.",
-    Button("Save Attestation…")))
+ATTESTATION = GroupBox("Certificate request", ActionRow(
+    "For an SSH certificate authority: the public key, Yubico's certificate that it was made on "
+    "YubiKey 12345678 and can't leave it, and Apple's proof that Cayk made the request. Each "
+    "request can be used once.",
+    Button("Save Request…")))
 
 
 OWNED_ROWS = [

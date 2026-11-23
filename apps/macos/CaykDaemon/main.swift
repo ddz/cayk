@@ -43,6 +43,7 @@ final class SSHHandler: Handler, SSHKeyService {
 final class PairingHandler: Handler, PairingService {
     /// Where the agent listens, or nil when launchd handed over no socket.
     let agentSocketPath: String?
+    let appAttestor = AppAttestor()
 
     init(service: Service, agentSocketPath: String?) {
         self.agentSocketPath = agentSocketPath
@@ -107,9 +108,18 @@ final class PairingHandler: Handler, PairingService {
         respond(reply) { try await service.deleteKey(serial: UInt(serial), slot: slot) }
     }
 
-    func attestation(serial: UInt64, slot: UInt8, reply: @escaping @Sendable (Data) -> Void) {
+    func certificateRequest(serial: UInt64, slot: UInt8, reply: @escaping @Sendable (Data) -> Void) {
         let service = service
-        respond(reply) { try await service.attestation(serial: UInt(serial), slot: slot) }
+        let appAttestor = appAttestor
+        respond(reply) {
+            // One attestation makes all three files: a YubiKey signs a new certificate each time
+            // it is asked, and the assertion is over this one.
+            let key = try await service.attestedKey(serial: UInt(serial), slot: slot)
+            let appAttest = try await appAttestor.attestation(
+                over: AppAttestation.clientDataHash(ofAttestation: key.attestation)
+            )
+            return CertificateRequest(publicKey: key.publicKey, attestation: key.attestation, appAttest: appAttest)
+        }
     }
 
     func connect(serial: UInt64, reply: @escaping @Sendable (Data) -> Void) {

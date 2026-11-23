@@ -75,9 +75,10 @@ public enum Daemon {
     /// certificate stored with it, after Touch ID, disconnecting it first. Its last generated key
     /// is refused. Replies as ``statuses(reply:)`` does.
     func deleteKey(serial: UInt64, slot: UInt8, reply: @escaping @Sendable (Data) -> Void)
-    /// Replies with `String`: the attestation of the key in `slot` of the paired or owned YubiKey
-    /// with `serial`, then the certificate that signed it, as PEM.
-    func attestation(serial: UInt64, slot: UInt8, reply: @escaping @Sendable (Data) -> Void)
+    /// Replies with `CertificateRequest`: the public key of the key in `slot` of the paired or
+    /// owned YubiKey with `serial`, its attestation with the certificate that signed it, and an
+    /// App Attest assertion over that attestation. Nothing is written to the YubiKey.
+    func certificateRequest(serial: UInt64, slot: UInt8, reply: @escaping @Sendable (Data) -> Void)
     /// Replies with `String?`: the path of the SSH agent socket launchd handed `caykd`, or nil when
     /// it handed over none.
     func agentSocketPath(reply: @escaping @Sendable (Data) -> Void)
@@ -189,6 +190,12 @@ public enum DaemonError: Error, Codable, Equatable, Sendable {
 
     /// The YubiKey held a signature for a touch and gave up waiting for one.
     case touchNotGiven
+
+    // App Attest, which vouches for a certificate request.
+    /// This Mac, or this build of `caykd`, has no App Attest.
+    case appAttestUnsupported
+    /// Apple's servers, which attest a new App Attest key, could not be reached.
+    case appAttestUnreachable
 
     // Touch ID and the keychain.
     case canceledByUser

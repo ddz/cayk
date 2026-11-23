@@ -6,8 +6,8 @@ import SwiftUI
 /// Opened from the Manage window's Keys group.
 ///
 /// For every key it shows what kind it is, whether Yubico vouches for it and when it asks for
-/// Touch ID and a touch, hands out its public key and attestation, and keeps, on this Mac, whether
-/// SSH is offered it and under what comment. On an owned YubiKey it also makes, replaces and
+/// Touch ID and a touch, hands out its public key and certificate request, and keeps, on this
+/// Mac, whether SSH is offered it and under what comment. On an owned YubiKey it also makes, replaces and
 /// deletes keys, each after a confirmation and Touch ID. A paired YubiKey is never written to.
 struct KeysView: View {
     let serial: UInt
@@ -216,12 +216,13 @@ struct KeysView: View {
             SSHSettings(serial: serial, model: model, key: key, fileError: $fileError)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        if key.isAttested {
-            GroupBox("Attestation") {
+        // A request holds the key's SSH public key, so a key SSH has no encoding for has none.
+        if key.isAttested, key.publicKey != nil {
+            GroupBox("Certificate request") {
                 ActionRow(
-                    text: "Yubico's certificate that this key was made on YubiKey \(String(serial)) and can't leave it, with its Touch ID and touch rules. A certificate authority or an auditor can check it."
+                    text: "For an SSH certificate authority: the public key, Yubico's certificate that it was made on YubiKey \(String(serial)) and can't leave it, and Apple's proof that Cayk made the request. Each request can be used once."
                 ) {
-                    Button("Save Attestation…") { saveAttestation(of: key) }
+                    Button("Save Request…") { saveRequest(for: key) }
                         .disabled(model.isWorking)
                 }
             }
@@ -298,15 +299,15 @@ struct KeysView: View {
         }
     }
 
-    private func saveAttestation(of key: SlotSummary) {
+    private func saveRequest(for key: SlotSummary) {
         fileError = nil
         Task {
-            guard let pem = await model.attestation(serial: serial, slot: key.slot) else { return }
+            guard let request = await model.certificateRequest(serial: serial, slot: key.slot) else { return }
             fileError = KeyFiles.save(
-                pem,
-                named: "yubikey-\(serial)-\(PIVSlots.number(key.slot))-attestation.pem",
+                request.archive(serial: serial, slot: key.slot),
+                named: "\(CertificateRequest.name(serial: serial, slot: key.slot))-request.zip",
                 in: nil,
-                message: "Save the attestation of the key in slot \(PIVSlots.number(key.slot)) and the certificate that signed it."
+                message: "Save a request to certify the key in slot \(PIVSlots.number(key.slot)): its public key, its attestation and Cayk's App Attest assertion."
             )
         }
     }
@@ -439,12 +440,16 @@ private struct SSHSettings: View {
     }
 }
 
-/// Saves text where the user says.
+/// Saves a file where the user says.
 @MainActor
 enum KeyFiles {
-    /// Shows a save panel and writes `text`. Returns what went wrong, or nil when the file was
+    /// Shows a save panel and writes the file. Returns what went wrong, or nil when the file was
     /// written or the panel was canceled.
     static func save(_ text: String, named name: String, in directory: URL?, message: String) -> String? {
+        save(Data(text.utf8), named: name, in: directory, message: message)
+    }
+
+    static func save(_ contents: Data, named name: String, in directory: URL?, message: String) -> String? {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = name
         panel.message = message
@@ -455,7 +460,7 @@ enum KeyFiles {
         NSApp.activate()
         guard panel.runModal() == .OK, let url = panel.url else { return nil }
         do {
-            try Data(text.utf8).write(to: url, options: .atomic)
+            try contents.write(to: url, options: .atomic)
             return nil
         } catch {
             return "Couldn't save \(url.lastPathComponent): \(error.localizedDescription)"
