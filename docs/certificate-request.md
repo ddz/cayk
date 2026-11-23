@@ -98,6 +98,24 @@ old one invalid, as it may after a reinstall.
 
 A CA should do all of this before it signs. None of it needs a network.
 
+[`scripts/verify-request.py`](../scripts/verify-request.py) does steps 1 to 3 for a saved archive,
+or a folder holding the three files, and prints what the request attests: the YubiKey's serial
+number, the key's PIN and touch policies, and the attestation certificate's serial number to
+record against replay. With Nix, on a Mac or on Linux, from this repository:
+
+```bash
+nix run .#verify -- yubikey-12345678-9A-request.zip
+```
+
+Without Nix it needs Python 3.9 or later with the `cryptography` package, version 40 or later.
+`nix develop .#scripts` is a shell with both, for working on the scripts.
+
+It accepts `caykd` as this repository builds it, App ID `TBB7ALYZ7D.org.theta44.cayk.daemon`, in
+Apple's production environment. `--app-id` names another build and `--allow-development` accepts
+a key from the development environment. It trusts Apple's App Attestation Root CA and the four
+Yubico PIV attestation authorities `caykd` pins; `--apple-root` and `--yubico-ca` replace them. It
+has been run against requests made up for the purpose, not yet against one from a YubiKey.
+
 ### 1. The YubiKey attestation
 
 1. Verify that the second certificate in the PEM chains to a Yubico PIV attestation authority the
