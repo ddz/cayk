@@ -22,7 +22,7 @@ The format has no version field yet. It may change before Cayk 1.0.
 ## Making one
 
 In Cayk, open a paired or owned YubiKey's **Manage…** window, then its keys, select a key and click
-**Save Request…**. Cayk saves `yubikey-<serial>-<slot>-request.zip`, which holds the three files at
+**Save Request…**. Cayk saves `yubikey-<serial>-<slot>.zip`, which holds the three files at
 its top level, stored without compression.
 
 - Only a key generated on the YubiKey has a request. An imported key cannot be attested.
@@ -104,7 +104,7 @@ number, the key's PIN and touch policies, and the attestation certificate's seri
 record against replay. With Nix, on a Mac or on Linux, from this repository:
 
 ```bash
-nix run .#verify -- yubikey-12345678-9A-request.zip
+nix run .#verify -- yubikey-12345678-9A.zip
 ```
 
 Without Nix it needs Python 3.9 or later with the `cryptography` package, version 40 or later.

@@ -5,7 +5,7 @@ A request is the three files Save Request… puts in a zip archive: an SSH publi
 YubiKey's attestation of it, and an App Attest assertion over that attestation. The format and
 the checks made here are described in docs/certificate-request.md.
 
-    verify-request.py yubikey-12345678-9A-request.zip
+    verify-request.py yubikey-12345678-9A.zip
 
 The argument is the archive or a folder holding the three files. Exits 0 when every check passes
 and 1 when one fails. Needs Python 3.9 and the `cryptography` package, version 40 or later.
