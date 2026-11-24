@@ -350,9 +350,10 @@ copied as a resource.
   firmware 5.7.1, slot 9A) on 2026-11-23: Save Request… saved the archive from the installed
   build, `scripts/verify-request.py` (`nix run ..#verify`) accepted it against the pinned Yubico
   and Apple roots, and `ssh-keygen -s` signed its public key. Apple's certificate for the App
-  Attest key lasts three days, so a verifier checks it as of its first day. Not checked:
-  Developer ID signing, a second request to see the attestation serial change, and an invalid
-  key being replaced.
+  Attest key lasts three days, so a verifier checks it as of its first day. A second request
+  for the same slot on 2026-11-24, after a reinstall, had another attestation serial, the same
+  App Attest key and attestation, and counter 2 after 1. Not checked: Developer ID signing, a
+  request verified after that certificate expired, and an invalid key being replaced.
 - **Only known keys.** `caykd` lists and signs with the keys of paired and owned YubiKeys only,
   read from slot metadata. An unknown YubiKey's slots are never read for SSH; the menu's status
   reads its attestations, which need no PIN.
