@@ -196,10 +196,13 @@ development-signed Cayk: **Save Request…** saved the archive, the verifier acc
 it against the pinned roots, the App Attest key was attested in Apple's production environment,
 and `ssh-keygen -s` signed the public key.
 
+A second request for the same slot, saved on 2026-11-24 after Cayk was reinstalled, also verified.
+Its attestation certificate had a different serial number, 16 random-looking bytes each time. Its
+App Attest key and Apple's attestation of it were the same, and its counter was 2 where the first
+request's was 1.
+
 Not yet checked:
 
-- That the attestation certificate's serial number differs each time, by attesting the same slot
-  twice. The one seen was 16 random-looking bytes.
 - A request verified after its App Attest leaf certificate expired.
 - A YubiKey on firmware 5.7.4 or later, whose chain runs through Yubico's intermediates.
 - A Developer ID signed, notarized Cayk. App Attest was only tried with development signing.
