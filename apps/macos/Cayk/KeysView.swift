@@ -305,7 +305,7 @@ struct KeysView: View {
             guard let request = await model.certificateRequest(serial: serial, slot: key.slot) else { return }
             fileError = KeyFiles.save(
                 request.archive(serial: serial, slot: key.slot),
-                named: "\(CertificateRequest.name(serial: serial, slot: key.slot))-request.zip",
+                named: "\(CertificateRequest.name(serial: serial, slot: key.slot)).zip",
                 in: nil,
                 message: "Save a request to certify the key in slot \(PIVSlots.number(key.slot)): its public key, its attestation and Cayk's App Attest assertion."
             )
