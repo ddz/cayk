@@ -225,7 +225,7 @@ func (program program) sign(arguments []string) error {
 	var trust trust
 	trust.register(flags)
 	device := flags.Uint("device", 0, "the serial `number` of the authority's YubiKey, when several are connected")
-	ledgerPath := flags.String("ledger", "", "the `file` that records signed requests (default: "+ledgerName+" in the folder $"+dataVariable+" names, or else in the user's data folder)")
+	ledgerPath := flags.String("ledger", "", "the `file` that records signed requests (default: ca-ledger-<device>.jsonl, named for the authority's YubiKey, in the folder $"+dataVariable+" names or else in the user's data folder)")
 	own, passed, err := splitSignArguments(arguments, flags)
 	if errors.Is(err, flag.ErrHelp) {
 		flags.Usage()
@@ -253,22 +253,6 @@ func (program program) sign(arguments []string) error {
 		flags.Usage()
 		return usageError{errors.New("sign takes a request, a .zip that Cayk saved")}
 	}
-	if *ledgerPath == "" {
-		if *ledgerPath, err = defaultLedgerPath(os.Getenv, runtime.GOOS); err != nil {
-			return fmt.Errorf("there is no default place for the ledger, so name one with --ledger: %v", err)
-		}
-	}
-	ledger := ledger{path: *ledgerPath}
-	recorded, err := ledger.entries()
-	if err != nil {
-		return fmt.Errorf("the ledger can't be read: %v", err)
-	}
-	// Certificates are numbered in the order they are signed, from 0.
-	first, err := nextSerial(recorded)
-	if err != nil {
-		return err
-	}
-
 	folder, err := os.MkdirTemp("", "cayk-ca-")
 	if err != nil {
 		return err
@@ -286,11 +270,6 @@ func (program program) sign(arguments []string) error {
 		if err != nil {
 			return err
 		}
-		// A request is signed once: the YubiKey gave its attestation a serial number of its own.
-		if earlier := find(recorded, facts.AttestationSerial); earlier != nil {
-			return fmt.Errorf("%s is refused: this request was signed on %s for %s, as %s records",
-				argument, earlier.Time.Local().Format("2006-01-02 at 15:04"), earlier.Identity, ledger.path)
-		}
 		if seen[facts.AttestationSerial] {
 			return fmt.Errorf("%s is refused: it is the same request as one before it", argument)
 		}
@@ -307,14 +286,39 @@ func (program program) sign(arguments []string) error {
 		pendings = append(pendings, &pending{location: argument, files: files, facts: facts, publicKey: publicKey})
 	}
 
+	// The ledger is read only now that the authority's YubiKey is held, and written before it is
+	// let go, so no other run reads it in between.
 	authority, err := program.openAuthority(uint32(*device))
 	if err != nil {
 		return err
 	}
 	defer authority.close()
+	if *ledgerPath == "" {
+		if *ledgerPath, err = defaultLedgerPath(os.Getenv, runtime.GOOS, authority.yubiKey); err != nil {
+			return fmt.Errorf("there is no default place for the ledger, so name one with --ledger: %v", err)
+		}
+	}
+	ledger := ledger{path: *ledgerPath}
+	recorded, err := ledger.entries()
+	if err != nil {
+		return fmt.Errorf("the ledger can't be read: %v", err)
+	}
+	// A request is signed once: the YubiKey gave its attestation a serial number of its own.
+	for _, request := range pendings {
+		if earlier := find(recorded, request.facts.AttestationSerial); earlier != nil {
+			return fmt.Errorf("%s is refused: this request was signed on %s for %s, as %s records",
+				request.location, earlier.Time.Local().Format("2006-01-02 at 15:04"), earlier.Identity, ledger.path)
+		}
+	}
+	// Certificates are numbered in the order they are signed, from 0.
+	first, err := nextSerial(recorded)
+	if err != nil {
+		return err
+	}
 	fingerprint := ssh.FingerprintSHA256(authority.signer.PublicKey())
 	fmt.Fprintln(program.out, "Signing")
 	fmt.Fprintf(program.out, "  Authority: %s %s (%s)\n", authority.signer.PublicKey().Type(), fingerprint, authority.name)
+	fmt.Fprintf(program.out, "  Ledger: %s\n", ledger.path)
 	fmt.Fprintln(program.err, "Enter the YubiKey's PIN if it is asked for, and touch the YubiKey if it blinks.")
 	certificates, err := program.keygenSign(authority, folder, first, passed, pendings)
 	if err != nil {

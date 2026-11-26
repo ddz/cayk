@@ -42,7 +42,14 @@ type entry struct {
 	Authority   string     `json:"authority"`
 }
 
-const ledgerName = "ca-ledger.jsonl"
+// ledgerName is the ledger of the authority whose key is on the YubiKey with a serial number.
+//
+// Each YubiKey has a ledger of its own, and ca reads and writes it only while it holds that
+// YubiKey, which one program at a time can. So two runs can't both take a ledger to be as they
+// read it: the YubiKey is the lock.
+func ledgerName(yubiKey uint32) string {
+	return fmt.Sprintf("ca-ledger-%d.jsonl", yubiKey)
+}
 
 // dataVariable names the folder ca keeps its ledger in. The repository's flake sets it, to the
 // folder its commands are run from.
@@ -70,12 +77,12 @@ func dataFolder(environment func(string) string, system string) (string, error) 
 }
 
 // defaultLedgerPath is in the data folder.
-func defaultLedgerPath(environment func(string) string, system string) (string, error) {
+func defaultLedgerPath(environment func(string) string, system string, yubiKey uint32) (string, error) {
 	folder, err := dataFolder(environment, system)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(folder, ledgerName), nil
+	return filepath.Join(folder, ledgerName(yubiKey)), nil
 }
 
 // entries reads the whole ledger, which is empty when there is no file yet.

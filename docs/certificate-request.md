@@ -194,7 +194,8 @@ number it was to have.
 | `--app-id`, `--allow-development`, `--apple-root`, `--yubico-ca` | Which requests are accepted, as for `ca verify` |
 
 `ca` keeps a ledger of the requests it has signed, one JSON object to a line, by default
-`ca-ledger.jsonl` in the folder the environment variable `CAYK_CA_DATA` names. `nix run .#sign`
+`ca-ledger-<device>.jsonl`, named for the serial number of the authority's YubiKey, in the folder
+the environment variable `CAYK_CA_DATA` names. `nix run .#sign`
 sets that to the folder it is run from, unless it is already set, so the ledger is at the top of
 the checkout when the command is run there. Without the variable, as when `ca` is run by itself,
 the ledger is in `cayk-ca` under `XDG_DATA_HOME`, which is `~/.local/share` when that is not
@@ -202,6 +203,16 @@ set, and `~/Library/Application Support` on a Mac. It refuses a request whose at
 certificate's serial number is in the ledger, which is what makes a request single-use. See
 [Replay](#replay). A request is recorded before its certificate is written beside it, so a
 certificate that was handed out is always in the ledger.
+
+Each YubiKey has a ledger of its own because the YubiKey is the ledger's lock. `ca` reads the
+ledger only once it holds the authority's YubiKey, and records what it signed before it lets go,
+and only one program can hold a YubiKey at a time. So two runs cannot both find a request new,
+or give two certificates the same serial number. Two consequences:
+
+- A second authority, on another YubiKey, numbers its certificates from 0 too, and does not know
+  what the first has signed. A request is single-use for each authority, not across them.
+- `--ledger` names a file whatever the YubiKey, and is only locked this way if every run that
+  uses it uses the same YubiKey.
 
 The authority's public key, for `TrustedUserCAKeys` in `sshd_config`, needs no PIN:
 
@@ -266,6 +277,8 @@ Not yet checked:
 - `ca sign` and `ca public-key` with a YubiKey: opening it, the PIN prompt, the touch, and a
   wrong PIN. Nothing in the tests reaches a YubiKey.
 - `ca sign` with more than one request in a run.
+- A second `ca sign` being refused the YubiKey while a first holds it. piv-go connects to the
+  card exclusively, by its source.
 - `ca` on Linux. It was built and run on a Mac only.
 - A YubiKey on firmware 5.7.4 or later, whose chain runs through Yubico's intermediates.
 - A Developer ID signed, notarized Cayk. App Attest was only tried with development signing.
