@@ -54,34 +54,35 @@
 
       # `nix run .#verify -- request.zip` verifies a saved certificate request offline, and
       # `nix run .#sign -- -I identity -n principals request.zip` verifies it and signs a
-      # certificate, by ssh-keygen, with the key in PIV slot 9C of a YubiKey. See docs/certificate-request.md.
-      apps = forAllSystems (pkgs: {
-        sign = {
-          type = "app";
-          program = "${
-            pkgs.writeShellApplication {
-              name = "cayk-sign-request";
-              # The ledger of what was signed is kept in the folder this is run from, which is
-              # the checkout, unless CAYK_CA_DATA already names another.
-              text = ''
-                export CAYK_CA_DATA="''${CAYK_CA_DATA:-$PWD}"
-                exec ${ca pkgs}/bin/ca sign "$@"
-              '';
-            }
-          }/bin/cayk-sign-request";
-          meta.description = "Verify a Cayk certificate request and sign a certificate for it";
-        };
-        verify = {
-          type = "app";
-          program = "${
-            pkgs.writeShellApplication {
-              name = "cayk-verify-request";
-              text = ''exec ${ca pkgs}/bin/ca verify "$@"'';
-            }
-          }/bin/cayk-verify-request";
-          meta.description = "Verify a Cayk certificate request offline";
-        };
-      });
+      # certificate, by ssh-keygen, with the key in PIV slot 9C of a YubiKey.
+      # `nix run .#init` erases a YubiKey's PIV application and makes that key.
+      # See docs/certificate-request.md.
+      apps = forAllSystems (
+        pkgs:
+        let
+          # One of the authority's commands. What it keeps, the ledger of what was signed and
+          # the authority's attestation, is in the folder it is run from, which is the
+          # checkout, unless CAYK_CA_DATA already names another.
+          command = name: description: {
+            type = "app";
+            program = "${
+              pkgs.writeShellApplication {
+                name = "cayk-ca-${name}";
+                text = ''
+                  export CAYK_CA_DATA="''${CAYK_CA_DATA:-$PWD}"
+                  exec ${ca pkgs}/bin/ca ${name} "$@"
+                '';
+              }
+            }/bin/cayk-ca-${name}";
+            meta.description = description;
+          };
+        in
+        {
+          init = command "init" "Erase a YubiKey's PIV application and make it a Cayk certificate authority";
+          sign = command "sign" "Verify a Cayk certificate request and sign a certificate for it";
+          verify = command "verify" "Verify a Cayk certificate request offline";
+        }
+      );
 
       devShells = forAllSystems (pkgs: {
         # For working on the certificate authority in ./ca: Go, and what cgo links.

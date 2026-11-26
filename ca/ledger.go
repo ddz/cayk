@@ -42,14 +42,16 @@ type entry struct {
 	Authority   string     `json:"authority"`
 }
 
-// ledgerName is the ledger of the authority whose key is on the YubiKey with a serial number.
+// What ca keeps for an authority is in a folder of its own in the data folder, named for the
+// serial number of the YubiKey the authority's key is on: the ledger of what it signed, and the
+// attestation of its key.
 //
-// Each YubiKey has a ledger of its own, and ca reads and writes it only while it holds that
-// YubiKey, which one program at a time can. So two runs can't both take a ledger to be as they
-// read it: the YubiKey is the lock.
-func ledgerName(yubiKey uint32) string {
-	return fmt.Sprintf("ca-ledger-%d.jsonl", yubiKey)
-}
+// ca reads and writes the ledger only while it holds that YubiKey, which one program at a time
+// can. So two runs can't both take a ledger to be as they read it: the YubiKey is the lock.
+const (
+	ledgerName      = "ca-ledger.jsonl"
+	attestationName = "ca-attestation.pem"
+)
 
 // dataVariable names the folder ca keeps its ledger in. The repository's flake sets it, to the
 // folder its commands are run from.
@@ -76,13 +78,22 @@ func dataFolder(environment func(string) string, system string) (string, error) 
 	return filepath.Join(home, ".local", "share", "cayk-ca"), nil
 }
 
-// defaultLedgerPath is in the data folder.
-func defaultLedgerPath(environment func(string) string, system string, yubiKey uint32) (string, error) {
+// authorityFolder is the folder in the data folder for the authority on a YubiKey.
+func authorityFolder(environment func(string) string, system string, yubiKey uint32) (string, error) {
 	folder, err := dataFolder(environment, system)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(folder, ledgerName(yubiKey)), nil
+	return filepath.Join(folder, fmt.Sprint(yubiKey)), nil
+}
+
+// defaultLedgerPath is in the authority's folder.
+func defaultLedgerPath(environment func(string) string, system string, yubiKey uint32) (string, error) {
+	folder, err := authorityFolder(environment, system, yubiKey)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(folder, ledgerName), nil
 }
 
 // entries reads the whole ledger, which is empty when there is no file yet.
