@@ -1,6 +1,6 @@
 // Command ca is a certificate authority for Cayk's certificate requests.
 //
-// It verifies a request, as docs/certificate-request.md describes, and signs an SSH user
+// It verifies a request, as docs/certificate-request.md describes, and has ssh-keygen sign an SSH
 // certificate for its public key with the key in PIV slot 9C of a YubiKey.
 package main
 
@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -23,16 +24,25 @@ import (
 
 const usage = `ca is a certificate authority for Cayk's certificate requests.
 
-  ca sign -I identity -n principals [options] request
-      Verify a request and sign a certificate for its public key.
+  ca sign [options] [ssh-keygen's options] request.zip ...
+      Verify a request and have ssh-keygen sign a certificate for its public key.
   ca verify [options] request
       Verify a request and print what it attests.
-  ca public-key [-serial number]
+  ca public-key [--device number]
       Print the authority's public key, for sshd's TrustedUserCAKeys.
 
-A request is the zip archive Cayk's Save Request… saves, or a folder holding its three files.
-The authority's key is the one in PIV slot 9C of the connected YubiKey.
-"ca <command> -h" lists a command's options.
+A request is the zip archive Cayk's Save Request… saves. verify also takes a folder holding its
+three files. The authority's key is the one in PIV slot 9C of the connected YubiKey.
+"ca <command> --help" lists a command's options.
+`
+
+const signHelp = `
+Everything else is given to ssh-keygen as it is, with each request.zip replaced by the public
+key inside it: -I for the identity, -n for the principals, -V for the validity, -z for the serial
+number, -O for an option and -h for a host certificate. ssh-keygen(1) describes them.
+ca passes -U and -s itself, for the authority's key.
+
+  ca sign -I alice@example.com -n alice -V +52w yubikey-12345678-9A.zip
 `
 
 // program is the command with what it reaches outside itself, which tests replace.
@@ -179,21 +189,21 @@ func (trust *trust) options(now time.Time) (request.Options, error) {
 }
 
 // verified reads and verifies the request at location, printing what it attests.
-func (program program) verified(location string, trust *trust) (*request.Facts, error) {
+func (program program) verified(location string, trust *trust) (*request.Files, *request.Facts, error) {
 	options, err := trust.options(program.now())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	files, err := request.Read(location)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	facts, err := request.Verify(files, options)
 	if err != nil {
-		return nil, fmt.Errorf("%s is refused: %v", location, err)
+		return nil, nil, fmt.Errorf("%s is refused: %v", location, err)
 	}
 	facts.Print(program.out)
-	return facts, nil
+	return files, facts, nil
 }
 
 func (program program) verify(arguments []string) error {
@@ -203,7 +213,7 @@ func (program program) verify(arguments []string) error {
 	if err := parse(flags, arguments, 1); err != nil {
 		return err
 	}
-	if _, err := program.verified(flags.Arg(0), &trust); err != nil {
+	if _, _, err := program.verified(flags.Arg(0), &trust); err != nil {
 		return err
 	}
 	fmt.Fprintln(program.out, "Verified.")
@@ -211,105 +221,143 @@ func (program program) verify(arguments []string) error {
 }
 
 func (program program) sign(arguments []string) error {
-	flags := program.flags("sign", "-I identity -n principals [options] request")
+	flags := program.flags("sign", "[options] [ssh-keygen's options] request.zip ...")
 	var trust trust
 	trust.register(flags)
-	identity := flags.String("I", "", "the certificate's key `identity`, which sshd logs; required")
-	principals := flags.String("n", "", "the user `names` the certificate is valid for, separated by commas; required")
-	validity := flags.String("V", "52w", "how `long` the certificate is valid, as in 52w, 90d or 12h")
-	output := flags.String("o", "", "the `file` to write the certificate to (default: <name>-cert.pub beside the request)")
-	serial := flags.Uint("serial", 0, "the serial `number` of the authority's YubiKey, when several are connected")
-	ledgerPath := flags.String("ledger", "", "the `file` that records signed requests (default: cayk-ca/signed.jsonl in the user's configuration folder)")
-	if err := parse(flags, arguments, 1); err != nil {
+	device := flags.Uint("device", 0, "the serial `number` of the authority's YubiKey, when several are connected")
+	ledgerPath := flags.String("ledger", "", "the `file` that records signed requests (default: "+ledgerName+" in the folder $"+dataVariable+" names, or else in the user's data folder)")
+	own, passed, err := splitSignArguments(arguments, flags)
+	if errors.Is(err, flag.ErrHelp) {
+		flags.Usage()
+		fmt.Fprint(program.err, signHelp)
 		return err
 	}
-	issue := issue{identity: *identity, principals: parsePrincipals(*principals), now: program.now()}
-	if issue.identity == "" || len(issue.principals) == 0 {
-		return usageError{errors.New("sign needs -I identity and -n principals")}
+	if err != nil {
+		return err
 	}
-	var err error
-	if issue.validity, err = parseValidity(*validity); err != nil {
+	if err := flags.Parse(own); err != nil {
 		return usageError{err}
 	}
+	requests := 0
+	for _, argument := range passed {
+		switch {
+		case argument == "-s" || argument == "-U" || argument == "-D":
+			return usageError{fmt.Errorf("ca sign gives ssh-keygen the authority's key itself, so it takes no %s", argument)}
+		case isRequest(argument):
+			requests++
+		}
+	}
+	if requests == 0 {
+		flags.Usage()
+		return usageError{errors.New("sign takes a request, a .zip that Cayk saved")}
+	}
 	if *ledgerPath == "" {
-		if *ledgerPath, err = defaultLedgerPath(); err != nil {
-			return fmt.Errorf("there is no default place for the ledger, so name one with -ledger: %v", err)
+		if *ledgerPath, err = defaultLedgerPath(os.Getenv, runtime.GOOS); err != nil {
+			return fmt.Errorf("there is no default place for the ledger, so name one with --ledger: %v", err)
 		}
 	}
 	ledger := ledger{path: *ledgerPath}
-	location := flags.Arg(0)
-	facts, err := program.verified(location, &trust)
+
+	folder, err := os.MkdirTemp("", "cayk-ca-")
 	if err != nil {
 		return err
 	}
-	if *output == "" {
-		// Beside the request, where ssh-keygen -s would write it.
-		folder := filepath.Dir(location)
-		if info, err := os.Stat(location); err == nil && info.IsDir() {
-			folder = location
+	defer os.RemoveAll(folder)
+
+	// Each request is verified, and its place in ssh-keygen's arguments taken by its public key.
+	var pendings []*pending
+	seen := map[string]bool{}
+	for index, argument := range passed {
+		if !isRequest(argument) {
+			continue
 		}
-		*output = filepath.Join(folder, facts.Name+"-cert.pub")
-	}
-	// A request is signed once: the YubiKey gave its attestation a serial number of its own.
-	earlier, err := ledger.find(facts.AttestationSerial)
-	if err != nil {
-		return fmt.Errorf("the ledger can't be read: %v", err)
-	}
-	if earlier != nil {
-		return fmt.Errorf("%s is refused: this request was signed on %s for %s, as %s records",
-			location, earlier.Time.Local().Format("2006-01-02 at 15:04"), earlier.Identity, ledger.path)
+		files, facts, err := program.verified(argument, &trust)
+		if err != nil {
+			return err
+		}
+		// A request is signed once: the YubiKey gave its attestation a serial number of its own.
+		earlier, err := ledger.find(facts.AttestationSerial)
+		if err != nil {
+			return fmt.Errorf("the ledger can't be read: %v", err)
+		}
+		if earlier != nil {
+			return fmt.Errorf("%s is refused: this request was signed on %s for %s, as %s records",
+				argument, earlier.Time.Local().Format("2006-01-02 at 15:04"), earlier.Identity, ledger.path)
+		}
+		if seen[facts.AttestationSerial] {
+			return fmt.Errorf("%s is refused: it is the same request as one before it", argument)
+		}
+		seen[facts.AttestationSerial] = true
+		own := filepath.Join(folder, fmt.Sprint(len(pendings)+1))
+		if err := os.Mkdir(own, 0o700); err != nil {
+			return err
+		}
+		publicKey := filepath.Join(own, files.Name+".pub")
+		if err := os.WriteFile(publicKey, files.PublicKey, 0o600); err != nil {
+			return err
+		}
+		passed[index] = publicKey
+		pendings = append(pendings, &pending{location: argument, files: files, facts: facts, publicKey: publicKey})
 	}
 
-	authority, err := program.openAuthority(uint32(*serial))
+	authority, err := program.openAuthority(uint32(*device))
 	if err != nil {
 		return err
 	}
 	defer authority.close()
+	fingerprint := ssh.FingerprintSHA256(authority.signer.PublicKey())
 	fmt.Fprintln(program.out, "Signing")
-	fmt.Fprintf(program.out, "  Authority: %s %s (%s)\n",
-		authority.signer.PublicKey().Type(), ssh.FingerprintSHA256(authority.signer.PublicKey()), authority.name)
-	fmt.Fprintf(program.out, "  Identity: %s\n", issue.identity)
-	fmt.Fprintf(program.out, "  Principals: %s\n", strings.Join(issue.principals, ", "))
-	fmt.Fprintf(program.out, "  Valid until: %s\n", issue.now.Add(issue.validity).Local().Format("2006-01-02 15:04"))
+	fmt.Fprintf(program.out, "  Authority: %s %s (%s)\n", authority.signer.PublicKey().Type(), fingerprint, authority.name)
 	fmt.Fprintln(program.err, "Enter the YubiKey's PIN if it is asked for, and touch the YubiKey if it blinks.")
-	certificate, err := certify(facts, authority.signer, issue)
+	certificates, err := program.keygenSign(authority, folder, passed, pendings)
 	if err != nil {
-		return fmt.Errorf("the certificate was not signed: %v", describeSigningError(err))
+		return err
 	}
 
-	// The ledger comes first: a certificate that is handed out has always been recorded.
-	err = ledger.add(entry{
-		Time:              issue.now,
-		AttestationSerial: facts.AttestationSerial,
-		YubiKeySerial:     facts.YubiKeySerial,
-		Slot:              facts.Slot,
-		PublicKey:         ssh.FingerprintSHA256(facts.PublicKey),
-		AppAttestKeyID:    facts.KeyID,
-		AppAttestCounter:  facts.Counter,
-		CertificateSerial: certificate.Serial,
-		Identity:          issue.identity,
-		Principals:        issue.principals,
-		ValidBefore:       time.Unix(int64(certificate.ValidBefore), 0).UTC(),
-		Authority:         ssh.FingerprintSHA256(authority.signer.PublicKey()),
-	})
-	if err != nil {
-		return fmt.Errorf("the certificate was signed but not saved, since the ledger can't be written: %v", err)
+	for index, request := range pendings {
+		certificate, facts := certificates[index], request.facts
+		signed := entry{
+			Time:              program.now(),
+			AttestationSerial: facts.AttestationSerial,
+			YubiKeySerial:     facts.YubiKeySerial,
+			Slot:              facts.Slot,
+			PublicKey:         ssh.FingerprintSHA256(facts.PublicKey),
+			AppAttestKeyID:    facts.KeyID,
+			AppAttestCounter:  facts.Counter,
+			CertificateSerial: certificate.Serial,
+			Identity:          certificate.KeyId,
+			Principals:        append([]string{}, certificate.ValidPrincipals...),
+			Authority:         fingerprint,
+		}
+		if certificate.ValidBefore != ssh.CertTimeInfinity {
+			until := time.Unix(int64(certificate.ValidBefore), 0).UTC()
+			signed.ValidBefore = &until
+		}
+		// The ledger comes first: a certificate that is handed out has always been recorded.
+		if err := ledger.add(signed); err != nil {
+			return fmt.Errorf("the certificate for %s was signed but not saved, since the ledger can't be written: %v", request.location, err)
+		}
+		// Beside the request, where ssh-keygen would have written it beside the public key.
+		output := filepath.Join(filepath.Dir(request.location), filepath.Base(certificatePath(request.publicKey)))
+		contents, err := os.ReadFile(certificatePath(request.publicKey))
+		if err == nil {
+			err = os.WriteFile(output, contents, 0o644)
+		}
+		if err != nil {
+			return fmt.Errorf("%s is recorded as signed, but its certificate can't be written: %v", request.location, err)
+		}
+		fmt.Fprintf(program.out, "Signed. The certificate is %s\n", output)
 	}
-	if err := os.WriteFile(*output, certificateFile(certificate, facts.Comment), 0o644); err != nil {
-		return fmt.Errorf("the request is recorded as signed, but its certificate can't be written: %v", err)
-	}
-	fmt.Fprintf(program.out, "  Certificate serial: %d\n", certificate.Serial)
-	fmt.Fprintf(program.out, "Signed. The certificate is %s\n", *output)
 	return nil
 }
 
 func (program program) publicKey(arguments []string) error {
-	flags := program.flags("public-key", "[-serial number]")
-	serial := flags.Uint("serial", 0, "the serial `number` of the authority's YubiKey, when several are connected")
+	flags := program.flags("public-key", "[--device number]")
+	device := flags.Uint("device", 0, "the serial `number` of the authority's YubiKey, when several are connected")
 	if err := parse(flags, arguments, 0); err != nil {
 		return err
 	}
-	authority, err := program.openAuthority(uint32(*serial))
+	authority, err := program.openAuthority(uint32(*device))
 	if err != nil {
 		return err
 	}

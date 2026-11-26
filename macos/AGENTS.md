@@ -354,7 +354,7 @@ copied as a resource.
   for the same slot on 2026-11-24, after a reinstall, had another attestation serial, the same
   App Attest key and attestation, and counter 2 after 1. Both verified again on 2026-11-26,
   after that certificate expired. `ca/`, in Go, is a certificate authority that makes the same
-  checks (`nix run ..#verify`) and signs with a YubiKey's slot 9C (`nix run ..#sign`); the
+  checks (`nix run ..#verify`) and has `ssh-keygen` sign with a YubiKey's slot 9C (`nix run ..#sign`); the
   certificates both pin are in the repository's `ca/certs/`, which `ca/certs/README.md` describes. Not checked: Developer
   ID signing, and an invalid key being replaced.
 - **Only known keys.** `caykd` lists and signs with the keys of paired and owned YubiKeys only,

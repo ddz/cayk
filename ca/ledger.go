@@ -33,20 +33,48 @@ type entry struct {
 	AppAttestKeyID   string `json:"appAttestKeyId"`
 	AppAttestCounter uint32 `json:"appAttestCounter"`
 
-	CertificateSerial uint64    `json:"certificateSerial"`
-	Identity          string    `json:"identity"`
-	Principals        []string  `json:"principals"`
-	ValidBefore       time.Time `json:"validBefore"`
-	Authority         string    `json:"authority"`
+	CertificateSerial uint64   `json:"certificateSerial"`
+	Identity          string   `json:"identity"`
+	Principals        []string `json:"principals"`
+	// ValidBefore is absent for a certificate that does not expire.
+	ValidBefore *time.Time `json:"validBefore,omitempty"`
+	Authority   string     `json:"authority"`
 }
 
-// defaultLedgerPath is in the user's configuration folder.
-func defaultLedgerPath() (string, error) {
-	folder, err := os.UserConfigDir()
+const ledgerName = "ca-ledger.jsonl"
+
+// dataVariable names the folder ca keeps its ledger in. The repository's flake sets it, to the
+// folder its commands are run from.
+const dataVariable = "CAYK_CA_DATA"
+
+// dataFolder is where ca keeps what it must not lose: the folder dataVariable names, or else
+// one of ca's own where the system keeps a user's data. That is XDG_DATA_HOME, which is
+// ~/.local/share when it is not set, and on a Mac without it ~/Library/Application Support.
+func dataFolder(environment func(string) string, system string) (string, error) {
+	if folder := environment(dataVariable); folder != "" {
+		return filepath.Abs(folder)
+	}
+	// The specification has a relative XDG_DATA_HOME ignored.
+	if data := environment("XDG_DATA_HOME"); filepath.IsAbs(data) {
+		return filepath.Join(data, "cayk-ca"), nil
+	}
+	home := environment("HOME")
+	if home == "" {
+		return "", fmt.Errorf("neither %s, XDG_DATA_HOME nor HOME is set", dataVariable)
+	}
+	if system == "darwin" {
+		return filepath.Join(home, "Library", "Application Support", "cayk-ca"), nil
+	}
+	return filepath.Join(home, ".local", "share", "cayk-ca"), nil
+}
+
+// defaultLedgerPath is in the data folder.
+func defaultLedgerPath(environment func(string) string, system string) (string, error) {
+	folder, err := dataFolder(environment, system)
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(folder, "cayk-ca", "signed.jsonl"), nil
+	return filepath.Join(folder, ledgerName), nil
 }
 
 // find returns the entry for an attestation serial, or nil when no request with it was signed.

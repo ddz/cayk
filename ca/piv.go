@@ -72,7 +72,7 @@ func openPIVAuthority(serial uint32, askPIN func(serial uint32) (string, error))
 		return nil, errors.New("no YubiKey is connected")
 	case len(opened) > 1:
 		closeAll()
-		return nil, fmt.Errorf("%d YubiKeys are connected, with serial numbers %v: name one with -serial", len(opened), serials)
+		return nil, fmt.Errorf("%d YubiKeys are connected, with serial numbers %v: name one with --device", len(opened), serials)
 	}
 	key, serial := opened[0], serials[0]
 

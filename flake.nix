@@ -28,8 +28,17 @@
             "."
             "internal/request"
           ];
-          vendorHash = "sha256-TQSrfPWE/pVCDDVV+UZfyMEjUm2zA1lsl6DTeofG0iY=";
-          nativeBuildInputs = nixpkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.pkg-config ];
+          vendorHash = "sha256-aWrBuY1o2MncbI85RYk1pQviE0obFzWoCRkR8z/f6dc=";
+          nativeBuildInputs = [
+            pkgs.makeWrapper
+          ]
+          ++ nixpkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.pkg-config ];
+          # ca has ssh-keygen make the certificates. It gets Nix's, ahead of whatever is on the
+          # path, so that it behaves the same on every system.
+          nativeCheckInputs = [ pkgs.openssh ];
+          postInstall = ''
+            wrapProgram $out/bin/ca --prefix PATH : ${nixpkgs.lib.makeBinPath [ pkgs.openssh ]}
+          '';
           buildInputs = nixpkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.pcsclite ];
           meta = {
             description = "Certificate authority for Cayk's certificate requests";
@@ -47,14 +56,19 @@
 
       # `nix run .#verify -- request.zip` verifies a saved certificate request offline, and
       # `nix run .#sign -- -I identity -n principals request.zip` verifies it and signs a
-      # certificate with the key in PIV slot 9C of a YubiKey. See docs/certificate-request.md.
+      # certificate, by ssh-keygen, with the key in PIV slot 9C of a YubiKey. See docs/certificate-request.md.
       apps = forAllSystems (pkgs: {
         sign = {
           type = "app";
           program = "${
             pkgs.writeShellApplication {
               name = "cayk-sign-request";
-              text = ''exec ${ca pkgs}/bin/ca sign "$@"'';
+              # The ledger of what was signed is kept in the folder this is run from, which is
+              # the checkout, unless CAYK_CA_DATA already names another.
+              text = ''
+                export CAYK_CA_DATA="''${CAYK_CA_DATA:-$PWD}"
+                exec ${ca pkgs}/bin/ca sign "$@"
+              '';
             }
           }/bin/cayk-sign-request";
           meta.description = "Verify a Cayk certificate request and sign a certificate for it";
@@ -78,7 +92,14 @@
             # For working on the certificate authority in ./ca: Go, and what cgo links.
             ca = pkgs.mkShell {
               inputsFrom = [ (ca pkgs) ];
-              packages = [ pkgs.gopls ];
+              packages = [
+                pkgs.gopls
+                pkgs.openssh
+              ];
+              # As `nix run .#sign` does, so that a ca built in this shell keeps the same ledger.
+              shellHook = ''
+                export CAYK_CA_DATA="''${CAYK_CA_DATA:-$PWD}"
+              '';
             };
           }))
           {
