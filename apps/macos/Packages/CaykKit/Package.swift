@@ -21,7 +21,10 @@ let package = Package(
             dependencies: [
                 .product(name: "YubiKit", package: "yubikit-swift"),
                 .product(name: "CaykXPC", package: "CaykXPC"),
-            ]
+            ],
+            // The pinned certificates, compiled in. Each is a link to the file in the
+            // repository's data folder, which the certificate authority in ca/ reads too.
+            resources: [.embedInCode("Pinned")]
         ),
         .target(name: "CaykInstall"),
         .testTarget(name: "CaykKitTests", dependencies: ["CaykKit"]),
