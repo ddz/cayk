@@ -64,12 +64,25 @@ func authorityKey(t *testing.T) crypto.Signer {
 
 // The arguments that sign the request in folder for alice, trusting its made-up authorities.
 func signArguments(folder, archive string, more ...string) []string {
-	arguments := []string{
-		"sign", "-I", "alice@example.com", "-n", "alice,admin",
-		"-yubico-ca", filepath.Join(folder, "yubico-ca.pem"), "-apple-root", filepath.Join(folder, "apple-root.pem"),
-		"-ledger", filepath.Join(folder, "signed.jsonl"),
-	}
+	arguments := append(trusting(folder), "-I", "alice@example.com", "-n", "alice,admin")
 	return append(append(arguments, more...), archive)
+}
+
+// ca sign with its own options for a made-up request in folder, and nothing for ssh-keygen yet.
+func trusting(folder string) []string {
+	return []string{
+		"sign",
+		"--yubico-ca", filepath.Join(folder, "yubico-ca.pem"), "--apple-root", filepath.Join(folder, "apple-root.pem"),
+		"--ledger", filepath.Join(folder, "ca-ledger.jsonl"),
+	}
+}
+
+// ssh-keygen makes the certificates, so the tests that sign need one.
+func needsKeygen(t *testing.T) {
+	t.Helper()
+	if _, err := exec.LookPath("ssh-keygen"); err != nil {
+		t.Skip("ssh-keygen is not on the path")
+	}
 }
 
 func readCertificate(t *testing.T, path string) (*ssh.Certificate, string) {
@@ -89,7 +102,8 @@ func readCertificate(t *testing.T, path string) (*ssh.Certificate, string) {
 	return certificate, comment
 }
 
-func TestSignWritesACertificateSSHAccepts(t *testing.T) {
+func TestSignHasSSHKeygenSignWithTheAuthoritysKey(t *testing.T) {
+	needsKeygen(t)
 	rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	if err != nil {
 		t.Fatal(err)
@@ -104,7 +118,7 @@ func TestSignWritesACertificateSSHAccepts(t *testing.T) {
 			made := requesttest.Make(t, requesttest.Spec{})
 			archive := made.Write(t, folder)
 
-			run := command(t, key, signArguments(folder, archive, "-V", "+2d")...)
+			run := command(t, key, signArguments(folder, archive, "-V", "+2d", "-z", "42", "-O", "no-pty")...)
 
 			if run.status != 0 {
 				t.Fatalf("status %d: %s", run.status, run.err.String())
@@ -134,34 +148,73 @@ func TestSignWritesACertificateSSHAccepts(t *testing.T) {
 			if lasts < 47*time.Hour || lasts > 49*time.Hour || certificate.CertType != ssh.UserCert {
 				t.Errorf("the certificate lasts %v and is of type %d", lasts, certificate.CertType)
 			}
+			// ssh-keygen's other options reach it.
+			if _, pty := certificate.Extensions["permit-pty"]; pty || certificate.Serial != 42 {
+				t.Errorf("the serial is %d and the extensions %v", certificate.Serial, certificate.Extensions)
+			}
 			// An RSA authority signs with SHA-2, which sshd accepts, not with SHA-1.
-			if name == "RSA" && certificate.Signature.Format != ssh.KeyAlgoRSASHA256 {
+			if name == "RSA" && certificate.Signature.Format != ssh.KeyAlgoRSASHA512 {
 				t.Errorf("the RSA authority signed with %s", certificate.Signature.Format)
 			}
-
-			// OpenSSH reads it as its own.
-			if keygen, err := exec.LookPath("ssh-keygen"); err == nil {
-				listing, err := exec.Command(keygen, "-L", "-f", path).CombinedOutput()
-				for _, want := range []string{"user certificate", `Key ID: "alice@example.com"`, "alice", "admin", "permit-pty"} {
-					if err != nil || !strings.Contains(string(listing), want) {
-						t.Errorf("ssh-keygen -L does not show %q: %v\n%s", want, err, listing)
-					}
-				}
+			// ssh-keygen speaks of the certificate, not of the folder ca worked in.
+			if !strings.Contains(run.err.String(), "Signed user key yubikey-12345678-9A-cert.pub") {
+				t.Errorf("ssh-keygen said: %s", run.err.String())
 			}
 		})
 	}
 }
 
+// ca adds nothing to what ssh-keygen was asked for: no principals, no serial number, no end.
+func TestSignLeavesTheCertificateToSSHKeygen(t *testing.T) {
+	needsKeygen(t)
+	folder := t.TempDir()
+	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+
+	run := command(t, authorityKey(t), append(trusting(folder), "-I", "anyone", archive)...)
+
+	if run.status != 0 {
+		t.Fatalf("status %d: %s", run.status, run.err.String())
+	}
+	certificate, _ := readCertificate(t, filepath.Join(folder, "yubikey-12345678-9A-cert.pub"))
+	if len(certificate.ValidPrincipals) != 0 || certificate.Serial != 0 || certificate.ValidBefore != ssh.CertTimeInfinity {
+		t.Errorf("the principals are %v, the serial %d, the end %d", certificate.ValidPrincipals, certificate.Serial, certificate.ValidBefore)
+	}
+	ledger, _ := os.ReadFile(filepath.Join(folder, "ca-ledger.jsonl"))
+	if !strings.Contains(string(ledger), `"principals":[]`) || strings.Contains(string(ledger), "validBefore") {
+		t.Errorf("the ledger says: %s", ledger)
+	}
+}
+
+func TestTheSameRequestTwiceInOneRunIsRefused(t *testing.T) {
+	folder, other := t.TempDir(), t.TempDir()
+	first := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	second := filepath.Join(other, filepath.Base(first))
+	contents, _ := os.ReadFile(first)
+	if err := os.WriteFile(second, contents, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	run := command(t, authorityKey(t), append(trusting(folder), "-I", "alice", first, second)...)
+
+	if run.status != 1 || run.opened != 0 || !strings.Contains(run.err.String(), "the same request as one before it") {
+		t.Errorf("status %d, opened %d: %s", run.status, run.opened, run.err.String())
+	}
+}
+
 func TestARequestIsSignedOnce(t *testing.T) {
+	needsKeygen(t)
 	folder := t.TempDir()
 	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
 	key := authorityKey(t)
 	if first := command(t, key, signArguments(folder, archive)...); first.status != 0 {
 		t.Fatalf("the first time: %s", first.err.String())
 	}
-	certificate := filepath.Join(folder, "again-cert.pub")
+	certificate := filepath.Join(folder, "yubikey-12345678-9A-cert.pub")
+	if err := os.Remove(certificate); err != nil {
+		t.Fatal(err)
+	}
 
-	second := command(t, key, signArguments(folder, archive, "-o", certificate)...)
+	second := command(t, key, signArguments(folder, archive)...)
 
 	if second.status != 1 || !strings.Contains(second.err.String(), "this request was signed on") {
 		t.Errorf("status %d: %s", second.status, second.err.String())
@@ -175,19 +228,20 @@ func TestARequestIsSignedOnce(t *testing.T) {
 }
 
 func TestTheLedgerRecordsWhatWasSigned(t *testing.T) {
+	needsKeygen(t)
 	folder := t.TempDir()
 	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
 
-	if run := command(t, authorityKey(t), signArguments(folder, archive)...); run.status != 0 {
+	if run := command(t, authorityKey(t), signArguments(folder, archive, "-V", "+1d")...); run.status != 0 {
 		t.Fatal(run.err.String())
 	}
 
-	path := filepath.Join(folder, "signed.jsonl")
+	path := filepath.Join(folder, "ca-ledger.jsonl")
 	contents, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"attestationSerial":"`, `"yubiKeySerial":12345678`, `"identity":"alice@example.com"`, `"principals":["alice","admin"]`, `"appAttestCounter":7`} {
+	for _, want := range []string{`"attestationSerial":"`, `"yubiKeySerial":12345678`, `"identity":"alice@example.com"`, `"principals":["alice","admin"]`, `"appAttestCounter":7`, `"validBefore":"2`} {
 		if !strings.Contains(string(contents), want) {
 			t.Errorf("the ledger lacks %s: %s", want, contents)
 		}
@@ -203,7 +257,7 @@ func TestTheLedgerRecordsWhatWasSigned(t *testing.T) {
 func TestALedgerThatCannotBeReadSignsNothing(t *testing.T) {
 	folder := t.TempDir()
 	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
-	if err := os.WriteFile(filepath.Join(folder, "signed.jsonl"), []byte("not JSON\n"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(folder, "ca-ledger.jsonl"), []byte("not JSON\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -215,6 +269,7 @@ func TestALedgerThatCannotBeReadSignsNothing(t *testing.T) {
 }
 
 func TestARefusedRequestIsNotSigned(t *testing.T) {
+	needsKeygen(t)
 	folder := t.TempDir()
 	archive := requesttest.Make(t, requesttest.Spec{Development: true}).Write(t, folder)
 
@@ -223,26 +278,46 @@ func TestARefusedRequestIsNotSigned(t *testing.T) {
 	if run.status != 1 || run.opened != 0 || !strings.Contains(run.err.String(), "development environment") {
 		t.Errorf("status %d, opened %d: %s", run.status, run.opened, run.err.String())
 	}
-	if _, err := os.Stat(filepath.Join(folder, "signed.jsonl")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(folder, "ca-ledger.jsonl")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("a ledger was written")
 	}
-	// The same request is signed once development keys are allowed.
+	// The same request is signed once development keys are allowed, with one dash as with two.
 	if allowed := command(t, authorityKey(t), signArguments(folder, archive, "-allow-development")...); allowed.status != 0 {
 		t.Errorf("allowed: %s", allowed.err.String())
 	}
 }
 
-func TestSignNeedsAnIdentityAndPrincipals(t *testing.T) {
+// ssh-keygen wants an identity, and says so itself.
+func TestWhatSSHKeygenRefusesIsNotRecorded(t *testing.T) {
+	needsKeygen(t)
+	folder := t.TempDir()
+	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+
+	run := command(t, authorityKey(t), append(trusting(folder), "-n", "alice", archive)...)
+
+	if run.status != 1 || !strings.Contains(run.err.String(), "ssh-keygen did not sign") {
+		t.Errorf("status %d: %s", run.status, run.err.String())
+	}
+	for _, name := range []string{"ca-ledger.jsonl", "yubikey-12345678-9A-cert.pub"} {
+		if _, err := os.Stat(filepath.Join(folder, name)); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s was written", name)
+		}
+	}
+}
+
+func TestSignRefusesACommandLineItCannotActOn(t *testing.T) {
 	folder := t.TempDir()
 	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
 	for name, arguments := range map[string][]string{
-		"no identity":    {"sign", "-n", "alice", archive},
-		"no principals":  {"sign", "-I", "alice", archive},
-		"only commas":    {"sign", "-I", "alice", "-n", " , ", archive},
-		"a bad validity": {"sign", "-I", "alice", "-n", "alice", "-V", "forever", archive},
-		"no request":     {"sign", "-I", "alice", "-n", "alice"},
-		"no command":     {},
-		"another":        {"revoke"},
+		"no request":          {"sign", "-I", "alice", "-n", "alice"},
+		"a public key":        {"sign", "-I", "alice", "key.pub"},
+		"another key":         {"sign", "-I", "alice", "-s", "other", archive},
+		"another agent":       {"sign", "-I", "alice", "-U", archive},
+		"a token":             {"sign", "-I", "alice", "-D", "module.so", archive},
+		"an unknown option":   {"sign", "--principals", "alice", archive},
+		"an option cut short": {"sign", archive, "--ledger"},
+		"no command":          {},
+		"another":             {"revoke"},
 	} {
 		run := command(t, authorityKey(t), arguments...)
 
@@ -285,18 +360,28 @@ func TestPublicKeyPrintsTheAuthoritysKey(t *testing.T) {
 	}
 }
 
-func TestAValidityIsCountedInItsUnits(t *testing.T) {
-	const day = 24 * time.Hour
-	for text, want := range map[string]time.Duration{
-		"52w": 364 * day, "+52w": 364 * day, "90d": 90 * day, "12h": 12 * time.Hour, "1w2d": 9 * day, "30m": 30 * time.Minute,
+func TestTheLedgerIsInTheDataFolderByDefault(t *testing.T) {
+	for name, item := range map[string]struct {
+		environment map[string]string
+		system      string
+		want        string
+	}{
+		"the variable the flake sets": {
+			map[string]string{"CAYK_CA_DATA": "/src/cayk", "XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/src/cayk/ca-ledger.jsonl",
+		},
+		"XDG_DATA_HOME":            {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/data/cayk-ca/ca-ledger.jsonl"},
+		"XDG_DATA_HOME on a Mac":   {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/Users/ca"}, "darwin", "/data/cayk-ca/ca-ledger.jsonl"},
+		"a relative XDG_DATA_HOME": {map[string]string{"XDG_DATA_HOME": "data", "HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/ca-ledger.jsonl"},
+		"Linux with neither":       {map[string]string{"HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/ca-ledger.jsonl"},
+		"a Mac with neither":       {map[string]string{"HOME": "/Users/ca"}, "darwin", "/Users/ca/Library/Application Support/cayk-ca/ca-ledger.jsonl"},
 	} {
-		if got, err := parseValidity(text); err != nil || got != want {
-			t.Errorf("%s is %v: %v", text, got, err)
+		path, err := defaultLedgerPath(func(variable string) string { return item.environment[variable] }, item.system)
+
+		if err != nil || path != item.want {
+			t.Errorf("%s: the ledger is %s: %v", name, path, err)
 		}
 	}
-	for _, text := range []string{"", "+", "52", "w", "1y", "-1d", "0d", "1.5d", "forever"} {
-		if got, err := parseValidity(text); err == nil {
-			t.Errorf("%q is %v", text, got)
-		}
+	if path, err := defaultLedgerPath(func(string) string { return "" }, "linux"); err == nil {
+		t.Errorf("with no folder to keep it in, the ledger is %s", path)
 	}
 }

@@ -110,9 +110,9 @@ nix run .#verify -- yubikey-12345678-9A.zip
 That runs `ca verify`. `ca sign` makes the same checks before it signs. See [Sign](#4-sign).
 
 It accepts `caykd` as this repository builds it, App ID `TBB7ALYZ7D.org.theta44.cayk.daemon`, in
-Apple's production environment. `-app-id` names another build and `-allow-development` accepts
+Apple's production environment. `--app-id` names another build and `--allow-development` accepts
 a key from the development environment. It trusts Apple's App Attestation Root CA and the four
-Yubico PIV attestation authorities `caykd` pins, all in [`ca/certs/`](../ca/certs); `-apple-root` and `-yubico-ca` replace them. A
+Yubico PIV attestation authorities `caykd` pins, all in [`ca/certs/`](../ca/certs); `--apple-root` and `--yubico-ca` replace them. A
 leaf certificate that has expired is reported in a note, not as a failure.
 
 ### 1. The YubiKey attestation
@@ -159,35 +159,45 @@ the intermediate to be valid at both.
 
 ### 4. Sign
 
-`ca`, in [`ca/`](../ca), does steps 1 to 3 and then signs, with the authority's key in PIV slot 9C
-(Digital Signature) of a YubiKey:
+`ca`, in [`ca/`](../ca), does steps 1 to 3 and then has `ssh-keygen` sign, with the authority's
+key in PIV slot 9C (Digital Signature) of a YubiKey:
 
 ```bash
-nix run .#sign -- -I alice@example.com -n alice yubikey-12345678-9A.zip
+nix run .#sign -- -I alice@example.com -n alice -V +52w yubikey-12345678-9A.zip
 ```
 
-It prints what the request attests, asks on the terminal for the YubiKey's PIN if the slot wants
-one, waits for a touch if the slot wants that, and writes `yubikey-12345678-9A-cert.pub` beside the
-request. Cayk's agent takes the certificate with
+It prints what the request attests, runs `ssh-keygen`, asks on the terminal for the YubiKey's PIN
+if the slot wants one, waits for a touch if the slot wants that, and writes
+`yubikey-12345678-9A-cert.pub` beside the request. Cayk's agent takes the certificate with
 `ssh-add -s cayk yubikey-12345678-9A-cert.pub`.
+
+The certificate is all `ssh-keygen`'s work. `ca` gives it every argument as it is, except that a
+request, which is any argument ending in `.zip`, is replaced by the public key inside it. So
+`-I`, `-n`, `-V`, `-z`, `-O` and `-h` mean what `ssh-keygen(1)` says, and `ca` adds nothing to
+them: with no `-n` the certificate is valid for every user name, with no `-V` it never expires,
+and with no `-z` its serial number is 0. Several requests can be signed in one run.
+
+`ca` passes `-U` and `-s` itself, and refuses them and `-D`. For as long as `ssh-keygen` runs,
+`ca` is its SSH agent, on a socket in a temporary folder, and holds only the authority's key. It
+then checks that the certificate was signed by that key, for the request's key.
+
+`ca`'s own options are written with two dashes, which `ssh-keygen` has no options with:
 
 | Option | Meaning |
 | --- | --- |
-| `-I` | The certificate's key identity, which `sshd` logs. Required |
-| `-n` | The user names the certificate is valid for, separated by commas. Required: a certificate with none is valid for every name |
-| `-V` | How long the certificate is valid, as in `52w`, `90d` or `12h`. The default is `52w` |
-| `-o` | The file to write the certificate to |
-| `-serial` | The serial number of the authority's YubiKey, when several are connected |
-| `-ledger` | The file that records signed requests |
+| `--device` | The serial number of the authority's YubiKey, when several are connected, as for `ykman` |
+| `--ledger` | The file that records signed requests |
+| `--app-id`, `--allow-development`, `--apple-root`, `--yubico-ca` | Which requests are accepted, as for `ca verify` |
 
-The certificate is a user certificate with the permissions `ssh-keygen -s` grants, dated from a
-minute before it was signed, with a random serial number.
-
-`ca` keeps a ledger of the requests it has signed, one JSON object to a line, by default in
-`cayk-ca/signed.jsonl` in the user's configuration folder. It refuses a request whose attestation
+`ca` keeps a ledger of the requests it has signed, one JSON object to a line, by default
+`ca-ledger.jsonl` in the folder the environment variable `CAYK_CA_DATA` names. `nix run .#sign`
+sets that to the folder it is run from, unless it is already set, so the ledger is at the top of
+the checkout when the command is run there. Without the variable, as when `ca` is run by itself,
+the ledger is in `cayk-ca` under `XDG_DATA_HOME`, which is `~/.local/share` when that is not
+set, and `~/Library/Application Support` on a Mac. It refuses a request whose attestation
 certificate's serial number is in the ledger, which is what makes a request single-use. See
-[Replay](#replay). A request is recorded before its certificate is written, so a certificate that
-was handed out is always in the ledger.
+[Replay](#replay). A request is recorded before its certificate is written beside it, so a
+certificate that was handed out is always in the ledger.
 
 The authority's public key, for `TrustedUserCAKeys` in `sshd_config`, needs no PIN:
 
@@ -196,11 +206,13 @@ nix run .#ca -- public-key
 ```
 
 `ca` reaches the YubiKey through PC/SC, which on
-Linux needs `pcscd` running. On a Mac that runs Cayk, `caykd` holds a YubiKey while it is
+Linux needs `pcscd` running. The `ssh-keygen` it runs is the first on the path, and Nix puts its
+own OpenSSH there, so that it is the same one on a Mac and on Linux. On a Mac that runs Cayk, `caykd` holds a YubiKey while it is
 connected in Cayk, so the authority's YubiKey must not be. `nix develop .#ca` is a shell for working
 on it, where `go test ./...` in `ca/` runs its tests.
 
-A CA that verifies some other way signs the public key file as it would any other:
+A CA that verifies some other way signs the public key file as it would any other, here with a
+key in a file:
 
 ```bash
 ssh-keygen -s ca_key -I alice@example.com -n alice -V +52w yubikey-12345678-9A.pub
@@ -242,13 +254,14 @@ request's was 1.
 Both requests verified again on 2026-11-26, a day after the App Attest key's certificate expired,
 with `ca verify`, and with the Python verifier that `ca` has since replaced.
 
-`ca` signs made-up requests in its tests with ECDSA, RSA and Ed25519 keys held in memory, and
-`ssh-keygen -L` reads the certificates.
+In `ca`'s tests, `ssh-keygen` signs made-up requests through `ca`'s agent with ECDSA, RSA and
+Ed25519 keys held in memory.
 
 Not yet checked:
 
 - `ca sign` and `ca public-key` with a YubiKey: opening it, the PIN prompt, the touch, and a
   wrong PIN. Nothing in the tests reaches a YubiKey.
+- `ca sign` with more than one request in a run.
 - `ca` on Linux. It was built and run on a Mac only.
 - A YubiKey on firmware 5.7.4 or later, whose chain runs through Yubico's intermediates.
 - A Developer ID signed, notarized Cayk. App Attest was only tried with development signing.
