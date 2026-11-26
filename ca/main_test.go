@@ -41,7 +41,7 @@ func (run *run) program(t *testing.T, key crypto.Signer) program {
 		now: time.Now,
 		openAuthority: func(uint32) (*authority, error) {
 			run.opened++
-			return &authority{signer: signer, name: "a key in memory", close: func() {}}, nil
+			return &authority{signer: signer, name: "a key in memory", yubiKey: 87654321, close: func() {}}, nil
 		},
 	}
 }
@@ -250,9 +250,6 @@ func TestARequestIsSignedOnce(t *testing.T) {
 	if second.status != 1 || !strings.Contains(second.err.String(), "this request was signed on") {
 		t.Errorf("status %d: %s", second.status, second.err.String())
 	}
-	if second.opened != 0 {
-		t.Error("the authority's key was asked for")
-	}
 	if _, err := os.Stat(certificate); !errors.Is(err, os.ErrNotExist) {
 		t.Error("a second certificate was written")
 	}
@@ -294,8 +291,8 @@ func TestALedgerThatCannotBeReadSignsNothing(t *testing.T) {
 
 	run := command(t, authorityKey(t), signArguments(folder, archive)...)
 
-	if run.status != 1 || run.opened != 0 || !strings.Contains(run.err.String(), "ledger can't be read") {
-		t.Errorf("status %d, opened %d: %s", run.status, run.opened, run.err.String())
+	if run.status != 1 || !strings.Contains(run.err.String(), "ledger can't be read") {
+		t.Errorf("status %d: %s", run.status, run.err.String())
 	}
 }
 
@@ -392,28 +389,46 @@ func TestPublicKeyPrintsTheAuthoritysKey(t *testing.T) {
 	}
 }
 
-func TestTheLedgerIsInTheDataFolderByDefault(t *testing.T) {
+// Holding the YubiKey is what keeps two runs from one ledger, so each YubiKey has its own.
+func TestSignKeepsTheLedgerOfTheAuthoritysYubiKey(t *testing.T) {
+	needsKeygen(t)
+	folder, data := t.TempDir(), t.TempDir()
+	t.Setenv("CAYK_CA_DATA", data)
+	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+
+	run := command(t, authorityKey(t), "sign",
+		"--yubico-ca", filepath.Join(folder, "yubico-ca.pem"), "--apple-root", filepath.Join(folder, "apple-root.pem"), "-I", "alice", archive)
+
+	if run.status != 0 {
+		t.Fatalf("status %d: %s", run.status, run.err.String())
+	}
+	if _, err := os.Stat(filepath.Join(data, "ca-ledger-87654321.jsonl")); err != nil {
+		t.Errorf("the ledger is not where it was to be: %v", err)
+	}
+}
+
+func TestTheLedgerIsNamedForTheAuthoritysYubiKeyInTheDataFolder(t *testing.T) {
 	for name, item := range map[string]struct {
 		environment map[string]string
 		system      string
 		want        string
 	}{
 		"the variable the flake sets": {
-			map[string]string{"CAYK_CA_DATA": "/src/cayk", "XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/src/cayk/ca-ledger.jsonl",
+			map[string]string{"CAYK_CA_DATA": "/src/cayk", "XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/src/cayk/ca-ledger-12345678.jsonl",
 		},
-		"XDG_DATA_HOME":            {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/data/cayk-ca/ca-ledger.jsonl"},
-		"XDG_DATA_HOME on a Mac":   {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/Users/ca"}, "darwin", "/data/cayk-ca/ca-ledger.jsonl"},
-		"a relative XDG_DATA_HOME": {map[string]string{"XDG_DATA_HOME": "data", "HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/ca-ledger.jsonl"},
-		"Linux with neither":       {map[string]string{"HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/ca-ledger.jsonl"},
-		"a Mac with neither":       {map[string]string{"HOME": "/Users/ca"}, "darwin", "/Users/ca/Library/Application Support/cayk-ca/ca-ledger.jsonl"},
+		"XDG_DATA_HOME":            {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/data/cayk-ca/ca-ledger-12345678.jsonl"},
+		"XDG_DATA_HOME on a Mac":   {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/Users/ca"}, "darwin", "/data/cayk-ca/ca-ledger-12345678.jsonl"},
+		"a relative XDG_DATA_HOME": {map[string]string{"XDG_DATA_HOME": "data", "HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/ca-ledger-12345678.jsonl"},
+		"Linux with neither":       {map[string]string{"HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/ca-ledger-12345678.jsonl"},
+		"a Mac with neither":       {map[string]string{"HOME": "/Users/ca"}, "darwin", "/Users/ca/Library/Application Support/cayk-ca/ca-ledger-12345678.jsonl"},
 	} {
-		path, err := defaultLedgerPath(func(variable string) string { return item.environment[variable] }, item.system)
+		path, err := defaultLedgerPath(func(variable string) string { return item.environment[variable] }, item.system, 12345678)
 
 		if err != nil || path != item.want {
 			t.Errorf("%s: the ledger is %s: %v", name, path, err)
 		}
 	}
-	if path, err := defaultLedgerPath(func(string) string { return "" }, "linux"); err == nil {
+	if path, err := defaultLedgerPath(func(string) string { return "" }, "linux", 12345678); err == nil {
 		t.Errorf("with no folder to keep it in, the ledger is %s", path)
 	}
 }

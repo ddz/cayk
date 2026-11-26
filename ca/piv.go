@@ -20,6 +20,8 @@ type authority struct {
 	signer ssh.Signer
 	// name says where the key is, as in "YubiKey 12345678, slot 9C".
 	name string
+	// yubiKey is the serial number of the YubiKey the key is on, which names its ledger.
+	yubiKey uint32
 	// close lets go of the key.
 	close func()
 }
@@ -107,9 +109,10 @@ func openPIVAuthority(serial uint32, askPIN func(serial uint32) (string, error))
 		return nil, fmt.Errorf("the key in slot %s of YubiKey %d is of a type SSH has no encoding for: %v", authoritySlotName, serial, err)
 	}
 	return &authority{
-		signer: signer,
-		name:   fmt.Sprintf("YubiKey %d, slot %s", serial, authoritySlotName),
-		close:  func() { key.Close() },
+		signer:  signer,
+		name:    fmt.Sprintf("YubiKey %d, slot %s", serial, authoritySlotName),
+		yubiKey: serial,
+		close:   func() { key.Close() },
 	}, nil
 }
 
