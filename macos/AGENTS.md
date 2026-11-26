@@ -20,7 +20,8 @@ socket launchd creates.
   owned YubiKey. Add no other write: pairing, connecting, signing, key settings and forgetting a
   paired YubiKey are read-only, and a paired YubiKey is never written to. A Security Domain reset
   regenerates the SCP11b key, which other hosts may rely on.
-- Never erase a YubiKey to check a change: not from the app, not from code, not with ykman. A run
+- Never erase a YubiKey to check a change: not from the app, not from code, not with ykman, and
+  not with `ca init` or `nix run ..#init`, which erases the PIV application. A run
   on hardware that takes ownership, forgets an owned YubiKey, or generates, replaces or deletes a
   key needs a spare the user names for it.
 - Ask before killing system daemons. Killing `pivtoken` has made things worse here.

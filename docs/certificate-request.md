@@ -193,13 +193,14 @@ number it was to have.
 | `--ledger` | The file that records signed requests |
 | `--app-id`, `--allow-development`, `--apple-root`, `--yubico-ca` | Which requests are accepted, as for `ca verify` |
 
-`ca` keeps a ledger of the requests it has signed, one JSON object to a line, by default
-`ca-ledger-<device>.jsonl`, named for the serial number of the authority's YubiKey, in the folder
-the environment variable `CAYK_CA_DATA` names. `nix run .#sign`
-sets that to the folder it is run from, unless it is already set, so the ledger is at the top of
-the checkout when the command is run there. Without the variable, as when `ca` is run by itself,
-the ledger is in `cayk-ca` under `XDG_DATA_HOME`, which is `~/.local/share` when that is not
-set, and `~/Library/Application Support` on a Mac. It refuses a request whose attestation
+`ca` keeps a ledger of the requests it has signed, one JSON object to a line. By default it is
+`ca-ledger.jsonl` in the authority's folder, which is named for the serial number of the
+authority's YubiKey and is in the data folder, as in `12345678/ca-ledger.jsonl`. The data folder
+is the one the environment variable `CAYK_CA_DATA` names. `nix run .#sign` sets that to the
+folder it is run from, unless it is already set, so an authority's folder is at the top of the
+checkout when the command is run there. Without the variable, as when `ca` is run by itself, the
+data folder is `cayk-ca` under `XDG_DATA_HOME`, which is `~/.local/share` when that is not set,
+and `~/Library/Application Support` on a Mac. It refuses a request whose attestation
 certificate's serial number is in the ledger, which is what makes a request single-use. See
 [Replay](#replay). A request is recorded before its certificate is written beside it, so a
 certificate that was handed out is always in the ledger.
@@ -232,6 +233,41 @@ key in a file:
 ```bash
 ssh-keygen -s ca_key -I alice@example.com -n alice -V +52w yubikey-12345678-9A.pub
 ```
+
+## Setting up an authority
+
+`ca init` makes a YubiKey the authority's:
+
+```bash
+nix run .#init
+```
+
+It **erases the YubiKey's PIV application**: every PIV key and certificate on it, and its PIN, PUK
+and management key. It says so and goes on only once the YubiKey's serial number is typed. The
+YubiKey's other applications are not touched. `--device` names the YubiKey when several are
+connected.
+
+Then it:
+
+1. Sets a random management key, 24 bytes, and stores it on the YubiKey in the object that is
+   read only once the PIN is given. Nobody need keep the key: whoever has the PIN can manage the
+   YubiKey.
+2. Sets a random PIN of 6 digits and a random PUK of 8.
+3. Generates a P-384 key in slot 9C that asks for the PIN and a touch for every signature.
+4. Has the YubiKey attest the key, and saves the attestation as `ca-attestation.pem` in the
+   authority's folder, beside the ledger: the key's certificate, then the one from slot F9 that
+   signed it, as in a request. It shows that the authority's key was generated on the YubiKey
+   and cannot leave it.
+5. Stores the key's attestation certificate in slot 9C too, which is where the public key is
+   read from on a YubiKey 4.
+
+It shows the PIN and PUK once, on the terminal, and prints the authority's public key for
+`TrustedUserCAKeys`. A run that fails part way leaves the YubiKey erased and says to run it
+again.
+
+The management key is stored where `ykman piv access change-management-key --protect` stores
+it. `ca` does not set the flag by which `ykman` knows to look there, which piv-go has no call
+for, so `ykman` asks for the key all the same.
 
 ## Replay
 
@@ -276,6 +312,7 @@ Not yet checked:
 
 - `ca sign` and `ca public-key` with a YubiKey: opening it, the PIN prompt, the touch, and a
   wrong PIN. Nothing in the tests reaches a YubiKey.
+- `ca init` on a YubiKey. Its tests use a made-up card, since it erases the real thing.
 - `ca sign` with more than one request in a run.
 - A second `ca sign` being refused the YubiKey while a first holds it. piv-go connects to the
   card exclusively, by its source.

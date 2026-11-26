@@ -26,22 +26,16 @@ type authority struct {
 	close func()
 }
 
-// openPIVAuthority opens the key in slot 9C of the connected YubiKey, or of the one with the
-// given serial number when it is not 0. Nothing asks for the PIN until the key signs, when
-// askPIN is called with the YubiKey's serial number if the slot wants one.
-func openPIVAuthority(serial uint32, askPIN func(serial uint32) (string, error)) (*authority, error) {
+// openYubiKey opens the connected YubiKey, or the one with the given serial number when it is
+// not 0, and returns it with its serial number. Only one program holds a YubiKey at a time.
+func openYubiKey(serial uint32) (*piv.YubiKey, uint32, error) {
 	readers, err := piv.Cards()
 	if err != nil {
-		return nil, fmt.Errorf("smart cards can't be listed: %v", err)
+		return nil, 0, fmt.Errorf("smart cards can't be listed: %v", err)
 	}
 	var opened []*piv.YubiKey
 	var serials []uint32
 	var failure error
-	closeAll := func() {
-		for _, key := range opened {
-			key.Close()
-		}
-	}
 	for _, reader := range readers {
 		if !strings.Contains(strings.ToLower(reader), "yubikey") {
 			continue
@@ -67,16 +61,28 @@ func openPIVAuthority(serial uint32, askPIN func(serial uint32) (string, error))
 	}
 	switch {
 	case len(opened) == 0 && failure != nil:
-		return nil, failure
+		return nil, 0, failure
 	case len(opened) == 0 && serial != 0:
-		return nil, fmt.Errorf("YubiKey %d is not connected", serial)
+		return nil, 0, fmt.Errorf("YubiKey %d is not connected", serial)
 	case len(opened) == 0:
-		return nil, errors.New("no YubiKey is connected")
+		return nil, 0, errors.New("no YubiKey is connected")
 	case len(opened) > 1:
-		closeAll()
-		return nil, fmt.Errorf("%d YubiKeys are connected, with serial numbers %v: name one with --device", len(opened), serials)
+		for _, key := range opened {
+			key.Close()
+		}
+		return nil, 0, fmt.Errorf("%d YubiKeys are connected, with serial numbers %v: name one with --device", len(opened), serials)
 	}
-	key, serial := opened[0], serials[0]
+	return opened[0], serials[0], nil
+}
+
+// openPIVAuthority opens the key in slot 9C of the connected YubiKey, or of the one with the
+// given serial number when it is not 0. Nothing asks for the PIN until the key signs, when
+// askPIN is called with the YubiKey's serial number if the slot wants one.
+func openPIVAuthority(serial uint32, askPIN func(serial uint32) (string, error)) (*authority, error) {
+	key, serial, err := openYubiKey(serial)
+	if err != nil {
+		return nil, err
+	}
 
 	// Slot metadata gives the key and its policies on firmware 5.3 and later. Before that the
 	// key comes from the slot's certificate, and the PIN is asked for every time.

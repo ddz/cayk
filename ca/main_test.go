@@ -36,9 +36,10 @@ func (run *run) program(t *testing.T, key crypto.Signer) program {
 		t.Fatal(err)
 	}
 	return program{
-		out: &run.out,
-		err: &run.err,
-		now: time.Now,
+		out:    &run.out,
+		err:    &run.err,
+		now:    time.Now,
+		random: rand.Reader,
 		openAuthority: func(uint32) (*authority, error) {
 			run.opened++
 			return &authority{signer: signer, name: "a key in memory", yubiKey: 87654321, close: func() {}}, nil
@@ -402,25 +403,25 @@ func TestSignKeepsTheLedgerOfTheAuthoritysYubiKey(t *testing.T) {
 	if run.status != 0 {
 		t.Fatalf("status %d: %s", run.status, run.err.String())
 	}
-	if _, err := os.Stat(filepath.Join(data, "ca-ledger-87654321.jsonl")); err != nil {
+	if _, err := os.Stat(filepath.Join(data, "87654321", "ca-ledger.jsonl")); err != nil {
 		t.Errorf("the ledger is not where it was to be: %v", err)
 	}
 }
 
-func TestTheLedgerIsNamedForTheAuthoritysYubiKeyInTheDataFolder(t *testing.T) {
+func TestTheLedgerIsInTheFolderOfTheAuthoritysYubiKey(t *testing.T) {
 	for name, item := range map[string]struct {
 		environment map[string]string
 		system      string
 		want        string
 	}{
 		"the variable the flake sets": {
-			map[string]string{"CAYK_CA_DATA": "/src/cayk", "XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/src/cayk/ca-ledger-12345678.jsonl",
+			map[string]string{"CAYK_CA_DATA": "/src/cayk", "XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/src/cayk/12345678/ca-ledger.jsonl",
 		},
-		"XDG_DATA_HOME":            {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/data/cayk-ca/ca-ledger-12345678.jsonl"},
-		"XDG_DATA_HOME on a Mac":   {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/Users/ca"}, "darwin", "/data/cayk-ca/ca-ledger-12345678.jsonl"},
-		"a relative XDG_DATA_HOME": {map[string]string{"XDG_DATA_HOME": "data", "HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/ca-ledger-12345678.jsonl"},
-		"Linux with neither":       {map[string]string{"HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/ca-ledger-12345678.jsonl"},
-		"a Mac with neither":       {map[string]string{"HOME": "/Users/ca"}, "darwin", "/Users/ca/Library/Application Support/cayk-ca/ca-ledger-12345678.jsonl"},
+		"XDG_DATA_HOME":            {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/home/ca"}, "linux", "/data/cayk-ca/12345678/ca-ledger.jsonl"},
+		"XDG_DATA_HOME on a Mac":   {map[string]string{"XDG_DATA_HOME": "/data", "HOME": "/Users/ca"}, "darwin", "/data/cayk-ca/12345678/ca-ledger.jsonl"},
+		"a relative XDG_DATA_HOME": {map[string]string{"XDG_DATA_HOME": "data", "HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/12345678/ca-ledger.jsonl"},
+		"Linux with neither":       {map[string]string{"HOME": "/home/ca"}, "linux", "/home/ca/.local/share/cayk-ca/12345678/ca-ledger.jsonl"},
+		"a Mac with neither":       {map[string]string{"HOME": "/Users/ca"}, "darwin", "/Users/ca/Library/Application Support/cayk-ca/12345678/ca-ledger.jsonl"},
 	} {
 		path, err := defaultLedgerPath(func(variable string) string { return item.environment[variable] }, item.system, 12345678)
 

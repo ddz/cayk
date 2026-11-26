@@ -5,6 +5,7 @@
 package main
 
 import (
+	"crypto/rand"
 	"crypto/x509"
 	"errors"
 	"flag"
@@ -30,6 +31,8 @@ const usage = `ca is a certificate authority for Cayk's certificate requests.
       Verify a request and print what it attests.
   ca public-key [--device number]
       Print the authority's public key, for sshd's TrustedUserCAKeys.
+  ca init [--device number]
+      Erase a YubiKey's PIV application and make it an authority, with a new key in slot 9C.
 
 A request is the zip archive Cayk's Save Request… saves. verify also takes a folder holding its
 three files. The authority's key is the one in PIV slot 9C of the connected YubiKey.
@@ -52,6 +55,12 @@ type program struct {
 	// openAuthority opens the authority's key on the YubiKey with the given serial number, or
 	// on the only one connected when it is 0.
 	openAuthority func(serial uint32) (*authority, error)
+	// openCard opens the YubiKey that init makes the authority's, and returns its serial number.
+	openCard func(serial uint32) (card, uint32, error)
+	// terminal is where init asks before it erases and shows the PIN and PUK it made.
+	terminal func() (io.ReadWriteCloser, error)
+	// random is where the PIN, PUK and management key come from.
+	random io.Reader
 }
 
 func main() {
@@ -62,6 +71,17 @@ func main() {
 		openAuthority: func(serial uint32) (*authority, error) {
 			return openPIVAuthority(serial, askPIN)
 		},
+		openCard: func(serial uint32) (card, uint32, error) {
+			key, serial, err := openYubiKey(serial)
+			if err != nil {
+				return nil, 0, err
+			}
+			return key, serial, nil
+		},
+		terminal: func() (io.ReadWriteCloser, error) {
+			return os.OpenFile("/dev/tty", os.O_RDWR, 0)
+		},
+		random: rand.Reader,
 	}
 	os.Exit(program.run(os.Args[1:]))
 }
@@ -79,6 +99,8 @@ func (program program) run(arguments []string) int {
 		err = program.verify(arguments[1:])
 	case "public-key":
 		err = program.publicKey(arguments[1:])
+	case "init":
+		err = program.init(arguments[1:])
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(program.out, usage)
 		return 0
@@ -225,7 +247,7 @@ func (program program) sign(arguments []string) error {
 	var trust trust
 	trust.register(flags)
 	device := flags.Uint("device", 0, "the serial `number` of the authority's YubiKey, when several are connected")
-	ledgerPath := flags.String("ledger", "", "the `file` that records signed requests (default: ca-ledger-<device>.jsonl, named for the authority's YubiKey, in the folder $"+dataVariable+" names or else in the user's data folder)")
+	ledgerPath := flags.String("ledger", "", "the `file` that records signed requests (default: "+ledgerName+" in the folder named for the authority's YubiKey, in the folder $"+dataVariable+" names or else in the user's data folder)")
 	own, passed, err := splitSignArguments(arguments, flags)
 	if errors.Is(err, flag.ErrHelp) {
 		flags.Usage()
