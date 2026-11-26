@@ -118,7 +118,7 @@ func TestSignHasSSHKeygenSignWithTheAuthoritysKey(t *testing.T) {
 			made := requesttest.Make(t, requesttest.Spec{})
 			archive := made.Write(t, folder)
 
-			run := command(t, key, signArguments(folder, archive, "-V", "+2d", "-z", "42", "-O", "no-pty")...)
+			run := command(t, key, signArguments(folder, archive, "-V", "+2d", "-O", "no-pty")...)
 
 			if run.status != 0 {
 				t.Fatalf("status %d: %s", run.status, run.err.String())
@@ -149,8 +149,8 @@ func TestSignHasSSHKeygenSignWithTheAuthoritysKey(t *testing.T) {
 				t.Errorf("the certificate lasts %v and is of type %d", lasts, certificate.CertType)
 			}
 			// ssh-keygen's other options reach it.
-			if _, pty := certificate.Extensions["permit-pty"]; pty || certificate.Serial != 42 {
-				t.Errorf("the serial is %d and the extensions %v", certificate.Serial, certificate.Extensions)
+			if _, pty := certificate.Extensions["permit-pty"]; pty {
+				t.Errorf("the extensions are %v", certificate.Extensions)
 			}
 			// An RSA authority signs with SHA-2, which sshd accepts, not with SHA-1.
 			if name == "RSA" && certificate.Signature.Format != ssh.KeyAlgoRSASHA512 {
@@ -164,7 +164,7 @@ func TestSignHasSSHKeygenSignWithTheAuthoritysKey(t *testing.T) {
 	}
 }
 
-// ca adds nothing to what ssh-keygen was asked for: no principals, no serial number, no end.
+// ca adds nothing to what ssh-keygen was asked for but the serial number: no principals, no end.
 func TestSignLeavesTheCertificateToSSHKeygen(t *testing.T) {
 	needsKeygen(t)
 	folder := t.TempDir()
@@ -182,6 +182,37 @@ func TestSignLeavesTheCertificateToSSHKeygen(t *testing.T) {
 	ledger, _ := os.ReadFile(filepath.Join(folder, "ca-ledger.jsonl"))
 	if !strings.Contains(string(ledger), `"principals":[]`) || strings.Contains(string(ledger), "validBefore") {
 		t.Errorf("the ledger says: %s", ledger)
+	}
+}
+
+// The ledger says which serial numbers were given out, so the next is one more than its greatest.
+func TestCertificatesAreNumberedInTheOrderTheyAreSigned(t *testing.T) {
+	needsKeygen(t)
+	key, ledger := authorityKey(t), filepath.Join(t.TempDir(), "ca-ledger.jsonl")
+	sign := func() uint64 {
+		folder := t.TempDir()
+		archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+		run := command(t, key, append(trusting(folder), "--ledger", ledger, "-I", "alice", archive)...)
+		if run.status != 0 {
+			t.Fatalf("status %d: %s", run.status, run.err.String())
+		}
+		certificate, _ := readCertificate(t, filepath.Join(folder, "yubikey-12345678-9A-cert.pub"))
+		return certificate.Serial
+	}
+
+	if first, second, third := sign(), sign(), sign(); first != 0 || second != 1 || third != 2 {
+		t.Errorf("the serial numbers are %d, %d and %d", first, second, third)
+	}
+
+	// A ledger that was added to by hand, out of order, is still counted from its greatest.
+	file, err := os.OpenFile(ledger, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file.WriteString(`{"attestationSerial":"AA","certificateSerial":40}` + "\n" + `{"attestationSerial":"BB","certificateSerial":7}` + "\n")
+	file.Close()
+	if next := sign(); next != 41 {
+		t.Errorf("after 40 comes %d", next)
 	}
 }
 
@@ -314,6 +345,7 @@ func TestSignRefusesACommandLineItCannotActOn(t *testing.T) {
 		"another key":         {"sign", "-I", "alice", "-s", "other", archive},
 		"another agent":       {"sign", "-I", "alice", "-U", archive},
 		"a token":             {"sign", "-I", "alice", "-D", "module.so", archive},
+		"a serial number":     {"sign", "-I", "alice", "-z", "7", archive},
 		"an unknown option":   {"sign", "--principals", "alice", archive},
 		"an option cut short": {"sign", archive, "--ledger"},
 		"no command":          {},

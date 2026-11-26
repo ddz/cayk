@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"math"
 	"os"
 	"path/filepath"
 	"time"
@@ -77,8 +78,8 @@ func defaultLedgerPath(environment func(string) string, system string) (string, 
 	return filepath.Join(folder, ledgerName), nil
 }
 
-// find returns the entry for an attestation serial, or nil when no request with it was signed.
-func (ledger ledger) find(attestationSerial string) (*entry, error) {
+// entries reads the whole ledger, which is empty when there is no file yet.
+func (ledger ledger) entries() ([]entry, error) {
 	file, err := os.Open(ledger.path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
@@ -87,6 +88,7 @@ func (ledger ledger) find(attestationSerial string) (*entry, error) {
 		return nil, err
 	}
 	defer file.Close()
+	var entries []entry
 	scanner := bufio.NewScanner(file)
 	scanner.Buffer(nil, 1<<20)
 	for line := 1; scanner.Scan(); line++ {
@@ -98,11 +100,35 @@ func (ledger ledger) find(attestationSerial string) (*entry, error) {
 		if err := json.Unmarshal(scanner.Bytes(), &found); err != nil {
 			return nil, fmt.Errorf("%s, line %d: %v", ledger.path, line, err)
 		}
-		if found.AttestationSerial == attestationSerial {
-			return &found, nil
+		entries = append(entries, found)
+	}
+	return entries, scanner.Err()
+}
+
+// find returns the entry among entries for an attestation serial, or nil when no request with
+// it was signed.
+func find(entries []entry, attestationSerial string) *entry {
+	for index := range entries {
+		if entries[index].AttestationSerial == attestationSerial {
+			return &entries[index]
 		}
 	}
-	return nil, scanner.Err()
+	return nil
+}
+
+// nextSerial is the serial number for the next certificate: one more than the greatest among
+// entries, and 0 for the first.
+func nextSerial(entries []entry) (uint64, error) {
+	next := uint64(0)
+	for _, entry := range entries {
+		if entry.CertificateSerial == math.MaxUint64 {
+			return 0, errors.New("the ledger holds the last serial number there is")
+		}
+		if entry.CertificateSerial >= next {
+			next = entry.CertificateSerial + 1
+		}
+	}
+	return next, nil
 }
 
 // add records a signed request, and returns only once it is on disk.

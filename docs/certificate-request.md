@@ -173,13 +173,17 @@ if the slot wants one, waits for a touch if the slot wants that, and writes
 
 The certificate is all `ssh-keygen`'s work. `ca` gives it every argument as it is, except that a
 request, which is any argument ending in `.zip`, is replaced by the public key inside it. So
-`-I`, `-n`, `-V`, `-z`, `-O` and `-h` mean what `ssh-keygen(1)` says, and `ca` adds nothing to
-them: with no `-n` the certificate is valid for every user name, with no `-V` it never expires,
-and with no `-z` its serial number is 0. Several requests can be signed in one run.
+`-I`, `-n`, `-V`, `-O` and `-h` mean what `ssh-keygen(1)` says, and `ca` adds nothing to them:
+with no `-n` the certificate is valid for every user name, and with no `-V` it never expires.
+Several requests can be signed in one run.
 
-`ca` passes `-U` and `-s` itself, and refuses them and `-D`. For as long as `ssh-keygen` runs,
+`ca` numbers the certificates itself, so it takes no `-z`. A certificate's serial number is one
+more than the greatest in the ledger, and 0 when there is no ledger yet.
+
+`ca` passes `-U`, `-s` and `-z` itself, and refuses them and `-D`. For as long as `ssh-keygen` runs,
 `ca` is its SSH agent, on a socket in a temporary folder, and holds only the authority's key. It
-then checks that the certificate was signed by that key, for the request's key.
+then checks that the certificate was signed by that key, for the request's key, with the serial
+number it was to have.
 
 `ca`'s own options are written with two dashes, which `ssh-keygen` has no options with:
 

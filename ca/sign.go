@@ -184,8 +184,8 @@ func (without without) Write(written []byte) (int, error) {
 
 // keygenSign runs ssh-keygen with the arguments, in which each request's place is taken by its
 // public key in folder, and returns the certificate it made for each request. The certificates
-// stay in folder.
-func (program program) keygenSign(authority *authority, folder string, arguments []string, requests []*pending) ([]*ssh.Certificate, error) {
+// stay in folder. The certificates are numbered from first, in the order of the requests.
+func (program program) keygenSign(authority *authority, folder string, first uint64, arguments []string, requests []*pending) ([]*ssh.Certificate, error) {
 	keygen, err := exec.LookPath("ssh-keygen")
 	if err != nil {
 		return nil, errors.New("ssh-keygen, which makes the certificate, is not on the path")
@@ -203,8 +203,10 @@ func (program program) keygenSign(authority *authority, folder string, arguments
 	}
 	defer stop()
 
-	// -U has ssh-keygen sign with the agent's key that -s names.
-	command := exec.Command(keygen, append([]string{"-U", "-s", authorityFile}, arguments...)...)
+	// -U has ssh-keygen sign with the agent's key that -s names, and the plus has it count up
+	// from the serial number, a certificate at a time.
+	own := []string{"-U", "-s", authorityFile, "-z", fmt.Sprintf("+%d", first)}
+	command := exec.Command(keygen, append(own, arguments...)...)
 	command.Env = append(os.Environ(), "SSH_AUTH_SOCK="+socket)
 	var folders []string
 	for _, request := range requests {
@@ -220,7 +222,7 @@ func (program program) keygenSign(authority *authority, folder string, arguments
 	}
 
 	var certificates []*ssh.Certificate
-	for _, request := range requests {
+	for index, request := range requests {
 		contents, err := os.ReadFile(certificatePath(request.publicKey))
 		if err != nil {
 			return nil, fmt.Errorf("ssh-keygen made no certificate for %s", request.location)
@@ -236,6 +238,9 @@ func (program program) keygenSign(authority *authority, folder string, arguments
 		}
 		if !bytes.Equal(certificate.Key.Marshal(), request.facts.PublicKey.Marshal()) {
 			return nil, fmt.Errorf("the certificate for %s is for another key than the request's", request.location)
+		}
+		if want := first + uint64(index); certificate.Serial != want {
+			return nil, fmt.Errorf("the certificate for %s has the serial number %d, not %d", request.location, certificate.Serial, want)
 		}
 		certificates = append(certificates, certificate)
 	}
