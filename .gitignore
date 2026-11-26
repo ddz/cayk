@@ -8,3 +8,5 @@
 /macos/**/.swiftpm/
 /macos/**/xcuserdata/
 /macos/**/*.xcuserstate
+/ca/ca
+/result

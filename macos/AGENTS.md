@@ -172,7 +172,7 @@ copied as a resource.
   and signatures cross USB encrypted and only the device holding that key can complete the
   handshake. The key is the last certificate's. It is marked verified when that certificate chains
   through the ones before it to one of Yubico's three Security Domain authorities, pinned in
-  `YubicoSecurityDomainCAs.swift`; those, not the root, are the anchors, since the root also
+  `YubicoSecurityDomainCAs.swift`, which reads them from the repository's `ca/certs/`; those, not the root, are the anchors, since the root also
   signs the PIV, FIDO and OpenPGP authorities. YubiKit, ykman and yubico-piv-tool do not check
   the chain. A key whose certificate does not chain is still pinned, and shown as not certified
   by Yubico. A paired YubiKey that does not complete the handshake with its pinned key is
@@ -348,12 +348,15 @@ copied as a resource.
   wildcard development profile, with no entitlement, in a probe on 2026-11-15, and attested in
   Apple's production environment. Checked on the YubiKey 5C Nano (serial 32128117,
   firmware 5.7.1, slot 9A) on 2026-11-23: Save Request… saved the archive from the installed
-  build, `scripts/verify-request.py` (`nix run ..#verify`) accepted it against the pinned Yubico
-  and Apple roots, and `ssh-keygen -s` signed its public key. Apple's certificate for the App
+  build, a Python verifier, since replaced by `ca verify`, accepted it against the pinned
+  Yubico and Apple roots, and `ssh-keygen -s` signed its public key. Apple's certificate for the App
   Attest key lasts three days, so a verifier checks it as of its first day. A second request
   for the same slot on 2026-11-24, after a reinstall, had another attestation serial, the same
-  App Attest key and attestation, and counter 2 after 1. Not checked: Developer ID signing, a
-  request verified after that certificate expired, and an invalid key being replaced.
+  App Attest key and attestation, and counter 2 after 1. Both verified again on 2026-11-26,
+  after that certificate expired. `ca/`, in Go, is a certificate authority that makes the same
+  checks (`nix run ..#verify`) and signs with a YubiKey's slot 9C (`nix run ..#sign`); the
+  certificates both pin are in the repository's `ca/certs/`, which `ca/certs/README.md` describes. Not checked: Developer
+  ID signing, and an invalid key being replaced.
 - **Only known keys.** `caykd` lists and signs with the keys of paired and owned YubiKeys only,
   read from slot metadata. An unknown YubiKey's slots are never read for SSH; the menu's status
   reads its attestations, which need no PIN.
@@ -509,7 +512,9 @@ copied as a resource.
 
 ## Attestation
 
-- Pairing attests each generated key offline against pinned authorities: the root in
+- Pairing attests each generated key offline against pinned authorities, whose certificates
+  are files in the repository's `ca/certs/` that CaykKit compiles in through the links in
+  `Sources/CaykKit/Pinned` (see `ca/certs/README.md`): the root in
   `YubicoPIVRoot.swift` (Yubico PIV Root CA Serial 263751), which signed the certificate in slot
   F9 on the 5.7.1 YubiKeys here, and the three in `YubicoPIVAttestationCAs.swift` (Yubico PIV
   Attestation A 1, B 1 and B2 1), which sign it on firmware 5.7.4; where between the two the change came was not checked. Those, not Yubico Attestation Root 1 above
