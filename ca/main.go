@@ -38,9 +38,9 @@ three files. The authority's key is the one in PIV slot 9C of the connected Yubi
 
 const signHelp = `
 Everything else is given to ssh-keygen as it is, with each request.zip replaced by the public
-key inside it: -I for the identity, -n for the principals, -V for the validity, -z for the serial
-number, -O for an option and -h for a host certificate. ssh-keygen(1) describes them.
-ca passes -U and -s itself, for the authority's key.
+key inside it: -I for the identity, -n for the principals, -V for the validity, -O for an option
+and -h for a host certificate. ssh-keygen(1) describes them. ca passes -U and -s itself, for the
+authority's key, and -z, to number the certificates from 0 in the order its ledger records.
 
   ca sign -I alice@example.com -n alice -V +52w yubikey-12345678-9A.zip
 `
@@ -243,6 +243,8 @@ func (program program) sign(arguments []string) error {
 		switch {
 		case argument == "-s" || argument == "-U" || argument == "-D":
 			return usageError{fmt.Errorf("ca sign gives ssh-keygen the authority's key itself, so it takes no %s", argument)}
+		case argument == "-z":
+			return usageError{errors.New("ca sign numbers the certificates itself, from its ledger, so it takes no -z")}
 		case isRequest(argument):
 			requests++
 		}
@@ -257,6 +259,15 @@ func (program program) sign(arguments []string) error {
 		}
 	}
 	ledger := ledger{path: *ledgerPath}
+	recorded, err := ledger.entries()
+	if err != nil {
+		return fmt.Errorf("the ledger can't be read: %v", err)
+	}
+	// Certificates are numbered in the order they are signed, from 0.
+	first, err := nextSerial(recorded)
+	if err != nil {
+		return err
+	}
 
 	folder, err := os.MkdirTemp("", "cayk-ca-")
 	if err != nil {
@@ -276,11 +287,7 @@ func (program program) sign(arguments []string) error {
 			return err
 		}
 		// A request is signed once: the YubiKey gave its attestation a serial number of its own.
-		earlier, err := ledger.find(facts.AttestationSerial)
-		if err != nil {
-			return fmt.Errorf("the ledger can't be read: %v", err)
-		}
-		if earlier != nil {
+		if earlier := find(recorded, facts.AttestationSerial); earlier != nil {
 			return fmt.Errorf("%s is refused: this request was signed on %s for %s, as %s records",
 				argument, earlier.Time.Local().Format("2006-01-02 at 15:04"), earlier.Identity, ledger.path)
 		}
@@ -309,7 +316,7 @@ func (program program) sign(arguments []string) error {
 	fmt.Fprintln(program.out, "Signing")
 	fmt.Fprintf(program.out, "  Authority: %s %s (%s)\n", authority.signer.PublicKey().Type(), fingerprint, authority.name)
 	fmt.Fprintln(program.err, "Enter the YubiKey's PIN if it is asked for, and touch the YubiKey if it blinks.")
-	certificates, err := program.keygenSign(authority, folder, passed, pendings)
+	certificates, err := program.keygenSign(authority, folder, first, passed, pendings)
 	if err != nil {
 		return err
 	}
