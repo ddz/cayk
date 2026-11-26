@@ -98,24 +98,22 @@ old one invalid, as it may after a reinstall.
 
 A CA should do all of this before it signs. None of it needs a network.
 
-[`scripts/verify-request.py`](../scripts/verify-request.py) does steps 1 to 3 for a saved archive,
-or a folder holding the three files, and prints what the request attests: the YubiKey's serial
-number, the key's PIN and touch policies, and the attestation certificate's serial number to
-record against replay. With Nix, on a Mac or on Linux, from this repository:
+[`ca`](../ca), the certificate authority in this repository, does steps 1 to 3 for a saved
+archive, or a folder holding the three files, and prints what the request attests: the YubiKey's
+serial number, the key's PIN and touch policies, and the attestation certificate's serial number
+to record against replay. With Nix, on a Mac or on Linux, from this repository:
 
 ```bash
 nix run .#verify -- yubikey-12345678-9A.zip
 ```
 
-Without Nix it needs Python 3.9 or later with the `cryptography` package, version 40 or later.
-`nix develop .#scripts` is a shell with both, for working on the scripts.
+That runs `ca verify`. `ca sign` makes the same checks before it signs. See [Sign](#4-sign).
 
 It accepts `caykd` as this repository builds it, App ID `TBB7ALYZ7D.org.theta44.cayk.daemon`, in
-Apple's production environment. `--app-id` names another build and `--allow-development` accepts
+Apple's production environment. `-app-id` names another build and `-allow-development` accepts
 a key from the development environment. It trusts Apple's App Attestation Root CA and the four
-Yubico PIV attestation authorities `caykd` pins; `--apple-root` and `--yubico-ca` replace them. It
-verified a request from a YubiKey 5C Nano on firmware 5.7.1 on 2026-11-23, and requests made up to
-fail each check. A leaf certificate that has expired is reported in a note, not as a failure.
+Yubico PIV attestation authorities `caykd` pins, all in [`ca/certs/`](../ca/certs); `-apple-root` and `-yubico-ca` replace them. A
+leaf certificate that has expired is reported in a note, not as a failure.
 
 ### 1. The YubiKey attestation
 
@@ -161,12 +159,52 @@ the intermediate to be valid at both.
 
 ### 4. Sign
 
+`ca`, in [`ca/`](../ca), does steps 1 to 3 and then signs, with the authority's key in PIV slot 9C
+(Digital Signature) of a YubiKey:
+
+```bash
+nix run .#sign -- -I alice@example.com -n alice yubikey-12345678-9A.zip
+```
+
+It prints what the request attests, asks on the terminal for the YubiKey's PIN if the slot wants
+one, waits for a touch if the slot wants that, and writes `yubikey-12345678-9A-cert.pub` beside the
+request. Cayk's agent takes the certificate with
+`ssh-add -s cayk yubikey-12345678-9A-cert.pub`.
+
+| Option | Meaning |
+| --- | --- |
+| `-I` | The certificate's key identity, which `sshd` logs. Required |
+| `-n` | The user names the certificate is valid for, separated by commas. Required: a certificate with none is valid for every name |
+| `-V` | How long the certificate is valid, as in `52w`, `90d` or `12h`. The default is `52w` |
+| `-o` | The file to write the certificate to |
+| `-serial` | The serial number of the authority's YubiKey, when several are connected |
+| `-ledger` | The file that records signed requests |
+
+The certificate is a user certificate with the permissions `ssh-keygen -s` grants, dated from a
+minute before it was signed, with a random serial number.
+
+`ca` keeps a ledger of the requests it has signed, one JSON object to a line, by default in
+`cayk-ca/signed.jsonl` in the user's configuration folder. It refuses a request whose attestation
+certificate's serial number is in the ledger, which is what makes a request single-use. See
+[Replay](#replay). A request is recorded before its certificate is written, so a certificate that
+was handed out is always in the ledger.
+
+The authority's public key, for `TrustedUserCAKeys` in `sshd_config`, needs no PIN:
+
+```bash
+nix run .#ca -- public-key
+```
+
+`ca` reaches the YubiKey through PC/SC, which on
+Linux needs `pcscd` running. On a Mac that runs Cayk, `caykd` holds a YubiKey while it is
+connected in Cayk, so the authority's YubiKey must not be. `nix develop .#ca` is a shell for working
+on it, where `go test ./...` in `ca/` runs its tests.
+
+A CA that verifies some other way signs the public key file as it would any other:
+
 ```bash
 ssh-keygen -s ca_key -I alice@example.com -n alice -V +52w yubikey-12345678-9A.pub
 ```
-
-`ssh-keygen` writes `yubikey-12345678-9A-cert.pub` beside the public key. Cayk's agent takes it
-with `ssh-add -s cayk yubikey-12345678-9A-cert.pub`.
 
 ## Replay
 
@@ -201,8 +239,16 @@ Its attestation certificate had a different serial number, 16 random-looking byt
 App Attest key and Apple's attestation of it were the same, and its counter was 2 where the first
 request's was 1.
 
+Both requests verified again on 2026-11-26, a day after the App Attest key's certificate expired,
+with `ca verify`, and with the Python verifier that `ca` has since replaced.
+
+`ca` signs made-up requests in its tests with ECDSA, RSA and Ed25519 keys held in memory, and
+`ssh-keygen -L` reads the certificates.
+
 Not yet checked:
 
-- A request verified after its App Attest leaf certificate expired.
+- `ca sign` and `ca public-key` with a YubiKey: opening it, the PIN prompt, the touch, and a
+  wrong PIN. Nothing in the tests reaches a YubiKey.
+- `ca` on Linux. It was built and run on a Mac only.
 - A YubiKey on firmware 5.7.4 or later, whose chain runs through Yubico's intermediates.
 - A Developer ID signed, notarized Cayk. App Attest was only tried with development signing.
