@@ -4,7 +4,7 @@ import Foundation
 /// each came from and gives its fingerprint.
 ///
 /// The files in `Pinned` are links to the ones in `data`, which the certificate authority in
-/// `ca` reads too, and the package compiles them into `PackageResources`.
+/// `cayk ca` reads too, and the package compiles them into `PackageResources`.
 enum PinnedCertificate {
     /// The certificate in a PEM file, as DER.
     static func der(pem: [UInt8]) -> Data {
