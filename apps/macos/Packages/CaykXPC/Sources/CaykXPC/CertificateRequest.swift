@@ -3,7 +3,7 @@ import Foundation
 
 /// Apple's App Attest evidence that `caykd` made a certificate request: the third file of a
 /// ``CertificateRequest``. The field names are the file's, and follow the parameters of
-/// `DCAppAttestService`. See `docs/certificate-request.md`.
+/// `DCAppAttestService`. See `docs/user-certificate-request.md`.
 public struct AppAttestation: Codable, Equatable, Sendable {
     /// The identifier of `caykd`'s App Attest key, as `generateKey` returned it: the base64 of
     /// the SHA-256 of its public key.

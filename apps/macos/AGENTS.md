@@ -336,7 +336,7 @@ copied as a resource.
   `ssh-keygen -s` signs; the slot's attestation certificate and the certificate in slot F9 that
   signed it, as PEM; and an App Attest file with `caykd`'s key identifier, Apple's attestation of
   that key and an assertion whose client data hash is the SHA-256 of the PEM file as written.
-  `docs/certificate-request.md` is the format and how a CA verifies it; change the two together.
+  `docs/user-certificate-request.md` is the format and how a CA verifies it; change the two together.
   `caykd` makes all three from one attestation (`KeyService.attestedKey`, then `AppAttestor` in
   `CaykDaemon/AppAttest.swift`), because a YubiKey signs a new attestation certificate each time
   it is asked and the assertion fits only the one it was made over. The app only zips them
