@@ -1,7 +1,8 @@
 # Pinned certificates
 
-The certificates Cayk trusts by itself, one to a file, in PEM. This is the only copy: change a
-file here and both programs that pin it change with it.
+The certificates Cayk trusts by itself, one to a file, in PEM. This is
+the only copy: change a file here and both programs that pin it change
+with it.
 
 | File | Certificate | Used by |
 | --- | --- | --- |
@@ -16,33 +17,40 @@ file here and both programs that pin it change with it.
 
 ## How they are pulled in
 
-- **`cayk ca`**, in Go: `certs.go` makes this folder a package that embeds the files, which
-  `internal/ca/request` imports. Go embeds only files inside a package's own folder, which is why
-  the package is here.
-- **`caykd`**, in Swift: `apps/macos/Packages/CaykKit/Sources/CaykKit/Pinned` holds a link to each
-  Yubico file, and the package compiles them into the binary (`.embedInCode` in `Package.swift`).
-  A new file needs a new link there.
+- **`cayk ca`**, in Go: `certs.go` makes this folder a package that
+  embeds the files, which `internal/ca/request` imports. Go embeds only
+  files inside a package's own folder, which is why the package is here.
+- **`caykd`**, in Swift:
+  `apps/macos/Packages/CaykKit/Sources/CaykKit/Pinned` holds a link to
+  each Yubico file, and the package compiles them into the binary
+  (`.embedInCode` in `Package.swift`). A new file needs a new link
+  there.
 
 ## Where they came from
 
-**Yubico PIV Root CA Serial 263751** signs the certificate in a YubiKey's slot F9 on firmware
-before 5.7.4. From https://developers.yubico.com/PIV/Introduction/piv-attestation-ca.pem.
+**Yubico PIV Root CA Serial 263751** signs the certificate in a
+YubiKey's slot F9 on firmware before 5.7.4. From
+https://developers.yubico.com/PIV/Introduction/piv-attestation-ca.pem.
 
-**Yubico PIV Attestation A 1, B 1 and B2 1** sign it on newer firmware: 5.7.4 was the first seen
-here, and 5.7.1 has the older root. **Yubico SD Attestation A 1, B 1 and B2 1** sign the
-certificates of a YubiKey's Security Domain. All six are from
-https://developers.yubico.com/PKI/yubico-intermediate.pem, the Security Domain ones fetched on
-2026-11-14 and the PIV ones on 2026-11-22. Each chains through "Yubico Attestation Intermediate
-A 1" or "B 1" to "Yubico Attestation Root 1" (https://developers.yubico.com/PKI/yubico-ca-1.pem),
+**Yubico PIV Attestation A 1, B 1 and B2 1** sign it on newer firmware:
+5.7.4 was the first seen here, and 5.7.1 has the older root. **Yubico SD
+Attestation A 1, B 1 and B2 1** sign the certificates of a YubiKey's
+Security Domain. All six are from
+https://developers.yubico.com/PKI/yubico-intermediate.pem, the Security
+Domain ones fetched on 2026-11-14 and the PIV ones on 2026-11-22. Each
+chains through "Yubico Attestation Intermediate A 1" or "B 1" to "Yubico
+Attestation Root 1" (https://developers.yubico.com/PKI/yubico-ca-1.pem),
 which `openssl verify` confirmed on those days.
 
-These are pinned, and not the root above them, so that only an attestation of the right kind is
-accepted: the same root also signs the authorities for FIDO and OpenPGP attestation, and a PIV
-authority's certificates say nothing about a Security Domain key, nor the other way round. A
-YubiKey does not hold them, so they could not be read from it in any case.
+These are pinned, and not the root above them, so that only an
+attestation of the right kind is accepted: the same root also signs the
+authorities for FIDO and OpenPGP attestation, and a PIV authority's
+certificates say nothing about a Security Domain key, nor the other way
+round. A YubiKey does not hold them, so they could not be read from it
+in any case.
 
-**Apple App Attestation Root CA** is the root of an App Attest key's certificate chain. From
-https://www.apple.com/certificateauthority/.
+**Apple App Attestation Root CA** is the root of an App Attest key's
+certificate chain. From https://www.apple.com/certificateauthority/.
 
 ## SHA-256 fingerprints
 
