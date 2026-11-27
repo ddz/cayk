@@ -22,13 +22,21 @@
         pkgs.buildGoModule {
           pname = "cayk-ca";
           version = "0";
-          # ./ca/certs holds the pinned certificates, which caykd shares.
-          src = ./ca;
+          # ./ca/certs holds the pinned certificates, which caykd shares. ./host is beside it
+          # for the package that reads a host's request, which ca's go.mod takes from there.
+          src = nixpkgs.lib.fileset.toSource {
+            root = ./.;
+            fileset = nixpkgs.lib.fileset.unions [
+              ./ca
+              ./host
+            ];
+          };
+          modRoot = "ca";
           subPackages = [
             "."
             "internal/request"
           ];
-          vendorHash = "sha256-aWrBuY1o2MncbI85RYk1pQviE0obFzWoCRkR8z/f6dc=";
+          vendorHash = "sha256-tczHuUHt6EUOm6TIzcZ84UOhiUlp1o3G48xPWRcA7nQ=";
           nativeBuildInputs = [
             pkgs.makeWrapper
           ]
@@ -45,11 +53,41 @@
             mainProgram = "ca";
           };
         };
+
+      # cayk-host in ./host, which asks the authority for a host certificate for a key in a
+      # host's TPM. It runs on Linux, where the hosts are, and builds on a Mac for working on it.
+      host =
+        pkgs:
+        pkgs.buildGoModule {
+          pname = "cayk-host";
+          version = "0";
+          src = ./host;
+          subPackages = [
+            "."
+            "hostrequest"
+            "hostrequest/hostrequesttest"
+          ];
+          # The tests run a simulated TPM, which is C that a vendor folder would leave out.
+          proxyVendor = true;
+          vendorHash = "sha256-Skq01J8Y/E4Hny37/rppcoNpIcEPzNvjlOXhRfPtnIA=";
+          # That simulator links OpenSSL. cayk-host itself is Go alone.
+          buildInputs = [ pkgs.openssl ];
+          # Go names the program for its folder, which is another program's name.
+          postInstall = ''
+            mv $out/bin/host $out/bin/cayk-host
+          '';
+          meta = {
+            description = "Requests an SSH host certificate for a host key in a TPM";
+            mainProgram = "cayk-host";
+          };
+        };
     in
     {
       # `nix run .#ca -- public-key` runs any of the authority's commands.
       packages = forAllSystems (pkgs: {
         ca = ca pkgs;
+        # `nix run .#host -- request --token label --key-label label` on a host with a TPM.
+        host = host pkgs;
       });
 
       # `nix run .#verify -- request.zip` verifies a saved certificate request offline, and
@@ -96,6 +134,11 @@
           shellHook = ''
             export CAYK_CA_DATA="''${CAYK_CA_DATA:-$PWD}"
           '';
+        };
+        # For working on cayk-host in ./host: Go, and the OpenSSL its tests' TPM links.
+        host = pkgs.mkShell {
+          inputsFrom = [ (host pkgs) ];
+          packages = [ pkgs.gopls ];
         };
       });
     };

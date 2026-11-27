@@ -19,6 +19,9 @@ that attestation from the YubiKey.
 
 The format has no version field yet. It may change before Cayk 1.0.
 
+A host asks for a certificate for a host key in its TPM with another request, which `ca` also
+signs. See [Host certificate requests](host-certificate-request.md).
+
 ## Making one
 
 In Cayk, open a paired or owned YubiKey's **Manage…** window, then its keys, select a key and click

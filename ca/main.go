@@ -1,7 +1,8 @@
 // Command ca is a certificate authority for Cayk's certificate requests.
 //
 // It verifies a request, as docs/certificate-request.md describes, and has ssh-keygen sign an SSH
-// certificate for its public key with the key in PIV slot 9C of a YubiKey.
+// certificate for its public key with the key in PIV slot 9C of a YubiKey. It does the same for a
+// host's request, which docs/host-certificate-request.md describes.
 package main
 
 import (
@@ -36,6 +37,9 @@ const usage = `ca is a certificate authority for Cayk's certificate requests.
 
 A request is the zip archive Cayk's Save Request… saves. verify also takes a folder holding its
 three files. The authority's key is the one in PIV slot 9C of the connected YubiKey.
+
+A request may also be the one cayk-host saves for a host key in a TPM. sign then needs -h and
+--tpm-ca, and saves not the certificate but a reply that only that TPM opens.
 "ca <command> --help" lists a command's options.
 `
 
@@ -46,6 +50,12 @@ and -h for a host certificate. ssh-keygen(1) describes them. ca passes -U and -s
 authority's key, and -z, to number the certificates from 0 in the order its ledger records.
 
   ca sign -I alice@example.com -n alice -V +52w yubikey-12345678-9A.zip
+
+A host's request is signed with -h, in a run without a YubiKey's, and with --tpm-ca naming the
+TPM makers' authorities that are trusted. Its certificate is saved only in host-<name>-reply.zip,
+for cayk-host accept on the host.
+
+  ca sign --tpm-ca makers.pem -h -I web1.example.com -n web1.example.com -V +52w host-web1.example.com.zip
 `
 
 // program is the command with what it reaches outside itself, which tests replace.
@@ -155,6 +165,7 @@ type trust struct {
 	allowDevelopment bool
 	yubicoCAs        paths
 	appleRoot        string
+	tpmCAs           paths
 }
 
 type paths []string
@@ -171,6 +182,7 @@ func (trust *trust) register(flags *flag.FlagSet) {
 	flags.BoolVar(&trust.allowDevelopment, "allow-development", false, "accept an App Attest key from Apple's development environment")
 	flags.Var(&trust.yubicoCAs, "yubico-ca", "trust the PIV attestation authorities in this PEM `file` in place of the pinned ones; may be repeated")
 	flags.StringVar(&trust.appleRoot, "apple-root", "", "trust the root in this PEM `file` in place of the pinned Apple App Attestation Root CA")
+	flags.Var(&trust.tpmCAs, "tpm-ca", "trust the TPM makers' authorities in this PEM `file` for a host's request, of which none is pinned; may be repeated")
 }
 
 func (trust *trust) options(now time.Time) (request.Options, error) {
@@ -235,7 +247,11 @@ func (program program) verify(arguments []string) error {
 	if err := parse(flags, arguments, 1); err != nil {
 		return err
 	}
-	if _, _, err := program.verified(flags.Arg(0), &trust); err != nil {
+	if isHostRequest(flags.Arg(0)) {
+		if _, _, err := program.verifiedHost(flags.Arg(0), &trust); err != nil {
+			return err
+		}
+	} else if _, _, err := program.verified(flags.Arg(0), &trust); err != nil {
 		return err
 	}
 	fmt.Fprintln(program.out, "Verified.")
@@ -283,29 +299,47 @@ func (program program) sign(arguments []string) error {
 
 	// Each request is verified, and its place in ssh-keygen's arguments taken by its public key.
 	var pendings []*pending
+	hosts := 0
 	seen := map[string]bool{}
 	for index, argument := range passed {
 		if !isRequest(argument) {
 			continue
 		}
-		files, facts, err := program.verified(argument, &trust)
-		if err != nil {
-			return err
+		verified := &pending{location: argument}
+		var contents []byte
+		if isHostRequest(argument) {
+			host, facts, err := program.verifiedHost(argument, &trust)
+			if err != nil {
+				return err
+			}
+			verified.name, verified.key, verified.host, verified.hostFacts = host.Name, facts.PublicKey, host, facts
+			contents = host.PublicKey
+			hosts++
+		} else {
+			files, facts, err := program.verified(argument, &trust)
+			if err != nil {
+				return err
+			}
+			if seen[facts.AttestationSerial] {
+				return fmt.Errorf("%s is refused: it is the same request as one before it", argument)
+			}
+			seen[facts.AttestationSerial] = true
+			verified.name, verified.key, verified.facts = files.Name, facts.PublicKey, facts
+			contents = files.PublicKey
 		}
-		if seen[facts.AttestationSerial] {
-			return fmt.Errorf("%s is refused: it is the same request as one before it", argument)
-		}
-		seen[facts.AttestationSerial] = true
 		own := filepath.Join(folder, fmt.Sprint(len(pendings)+1))
 		if err := os.Mkdir(own, 0o700); err != nil {
 			return err
 		}
-		publicKey := filepath.Join(own, files.Name+".pub")
-		if err := os.WriteFile(publicKey, files.PublicKey, 0o600); err != nil {
+		verified.publicKey = filepath.Join(own, verified.name+".pub")
+		if err := os.WriteFile(verified.publicKey, contents, 0o600); err != nil {
 			return err
 		}
-		passed[index] = publicKey
-		pendings = append(pendings, &pending{location: argument, files: files, facts: facts, publicKey: publicKey})
+		passed[index] = verified.publicKey
+		pendings = append(pendings, verified)
+	}
+	if err := checkKinds(passed, hosts, len(pendings)-hosts); err != nil {
+		return err
 	}
 
 	// The ledger is read only now that the authority's YubiKey is held, and written before it is
@@ -326,7 +360,11 @@ func (program program) sign(arguments []string) error {
 		return fmt.Errorf("the ledger can't be read: %v", err)
 	}
 	// A request is signed once: the YubiKey gave its attestation a serial number of its own.
+	// A host's request may be signed again, which is how its certificate is renewed.
 	for _, request := range pendings {
+		if request.facts == nil {
+			continue
+		}
 		if earlier := find(recorded, request.facts.AttestationSerial); earlier != nil {
 			return fmt.Errorf("%s is refused: this request was signed on %s for %s, as %s records",
 				request.location, earlier.Time.Local().Format("2006-01-02 at 15:04"), earlier.Identity, ledger.path)
@@ -348,19 +386,26 @@ func (program program) sign(arguments []string) error {
 	}
 
 	for index, request := range pendings {
-		certificate, facts := certificates[index], request.facts
+		certificate := certificates[index]
 		signed := entry{
 			Time:              program.now(),
-			AttestationSerial: facts.AttestationSerial,
-			YubiKeySerial:     facts.YubiKeySerial,
-			Slot:              facts.Slot,
-			PublicKey:         ssh.FingerprintSHA256(facts.PublicKey),
-			AppAttestKeyID:    facts.KeyID,
-			AppAttestCounter:  facts.Counter,
+			PublicKey:         ssh.FingerprintSHA256(request.key),
 			CertificateSerial: certificate.Serial,
 			Identity:          certificate.KeyId,
 			Principals:        append([]string{}, certificate.ValidPrincipals...),
 			Authority:         fingerprint,
+		}
+		if facts := request.facts; facts != nil {
+			signed.AttestationSerial = facts.AttestationSerial
+			signed.YubiKeySerial = facts.YubiKeySerial
+			signed.Slot = facts.Slot
+			signed.AppAttestKeyID = facts.KeyID
+			signed.AppAttestCounter = facts.Counter
+		} else {
+			facts := request.hostFacts
+			signed.Host = facts.Comment
+			signed.EndorsementKey = facts.EndorsementFingerprint
+			signed.TPMClock = &tpmClock{Clock: facts.Clock, ResetCount: facts.ResetCount, RestartCount: facts.RestartCount}
 		}
 		if certificate.ValidBefore != ssh.CertTimeInfinity {
 			until := time.Unix(int64(certificate.ValidBefore), 0).UTC()
@@ -370,13 +415,21 @@ func (program program) sign(arguments []string) error {
 		if err := ledger.add(signed); err != nil {
 			return fmt.Errorf("the certificate for %s was signed but not saved, since the ledger can't be written: %v", request.location, err)
 		}
+		contents, err := os.ReadFile(certificatePath(request.publicKey))
+		if err != nil {
+			return fmt.Errorf("%s is recorded as signed, but its certificate can't be read: %v", request.location, err)
+		}
+		if request.host != nil {
+			output, err := writeReply(request, contents)
+			if err != nil {
+				return fmt.Errorf("%s is recorded as signed, but its reply can't be written: %v", request.location, err)
+			}
+			fmt.Fprintf(program.out, "Signed. The reply, which only the request's TPM opens, is %s\n", output)
+			continue
+		}
 		// Beside the request, where ssh-keygen would have written it beside the public key.
 		output := filepath.Join(filepath.Dir(request.location), filepath.Base(certificatePath(request.publicKey)))
-		contents, err := os.ReadFile(certificatePath(request.publicKey))
-		if err == nil {
-			err = os.WriteFile(output, contents, 0o644)
-		}
-		if err != nil {
+		if err := os.WriteFile(output, contents, 0o644); err != nil {
 			return fmt.Errorf("%s is recorded as signed, but its certificate can't be written: %v", request.location, err)
 		}
 		fmt.Fprintf(program.out, "Signed. The certificate is %s\n", output)
