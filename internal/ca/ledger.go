@@ -12,11 +12,13 @@ import (
 	"time"
 )
 
-// A ledger is the authority's record of the requests it has signed, one JSON object to a line.
+// A ledger is the authority's record of the requests it has signed, one
+// JSON object to a line.
 //
-// A request carries no challenge, so what makes it single-use is the attestation certificate's
-// serial number, which a YubiKey makes anew each time: a request whose serial is in the ledger
-// has been signed before.
+// A request carries no challenge, so what makes it single-use is the
+// attestation certificate's serial number, which a YubiKey makes anew
+// each time: a request whose serial is in the ledger has been signed
+// before.
 type ledger struct {
 	path string
 }
@@ -26,17 +28,19 @@ type entry struct {
 	Time      time.Time `json:"time"`
 	PublicKey string    `json:"publicKey"`
 
-	// What a YubiKey's request attests. AttestationSerial is what a replay is recognized by.
+	// What a YubiKey's request attests. AttestationSerial is what a
+	// replay is recognized by.
 	AttestationSerial string `json:"attestationSerial,omitempty"`
 	YubiKeySerial     uint64 `json:"yubiKeySerial,omitempty"`
 	Slot              string `json:"slot,omitempty"`
-	// AppAttestKeyID names the Mac whose Cayk made the request, and AppAttestCounter orders
-	// that Mac's requests.
+	// AppAttestKeyID names the Mac whose Cayk made the request, and
+	// AppAttestCounter orders that Mac's requests.
 	AppAttestKeyID   string `json:"appAttestKeyId,omitempty"`
 	AppAttestCounter uint32 `json:"appAttestCounter,omitempty"`
 
-	// What a host's request attests. Host is the host's name by its own word, EndorsementKey
-	// names its TPM, and TPMClock orders that TPM's requests.
+	// What a host's request attests. Host is the host's name by its
+	// own word, EndorsementKey names its TPM, and TPMClock orders
+	// that TPM's requests.
 	Host           string    `json:"host,omitempty"`
 	EndorsementKey string    `json:"endorsementKey,omitempty"`
 	TPMClock       *tpmClock `json:"tpmClock,omitempty"`
@@ -49,32 +53,35 @@ type entry struct {
 	Authority   string     `json:"authority"`
 }
 
-// A tpmClock is a TPM's count of the milliseconds it has been powered, and of its resets and
-// restarts, when it certified a key.
+// A tpmClock is a TPM's count of the milliseconds it has been powered,
+// and of its resets and restarts, when it certified a key.
 type tpmClock struct {
 	Clock        uint64 `json:"clock"`
 	ResetCount   uint32 `json:"resetCount"`
 	RestartCount uint32 `json:"restartCount"`
 }
 
-// What ca keeps for an authority is in a folder of its own in the data folder, named for the
-// serial number of the YubiKey the authority's key is on: the ledger of what it signed, and the
-// attestation of its key.
+// What ca keeps for an authority is in a folder of its own in the data
+// folder, named for the serial number of the YubiKey the authority's
+// key is on: the ledger of what it signed, and the attestation of its
+// key.
 //
-// ca reads and writes the ledger only while it holds that YubiKey, which one program at a time
-// can. So two runs can't both take a ledger to be as they read it: the YubiKey is the lock.
+// ca reads and writes the ledger only while it holds that YubiKey,
+// which one program at a time can. So two runs can't both take a ledger
+// to be as they read it: the YubiKey is the lock.
 const (
 	ledgerName      = "ca-ledger.jsonl"
 	attestationName = "ca-attestation.pem"
 )
 
-// dataVariable names the folder ca keeps its ledger in. The repository's flake sets it, to the
-// folder its commands are run from.
+// dataVariable names the folder ca keeps its ledger in. The
+// repository's flake sets it, to the folder its commands are run from.
 const dataVariable = "CAYK_DATA"
 
-// dataFolder is where ca keeps what it must not lose: the folder dataVariable names, or else
-// one of ca's own where the system keeps a user's data. That is XDG_DATA_HOME, which is
-// ~/.local/share when it is not set, and on a Mac without it ~/Library/Application Support.
+// dataFolder is where ca keeps what it must not lose: the folder
+// dataVariable names, or else one of ca's own where the system keeps a
+// user's data. That is XDG_DATA_HOME, which is ~/.local/share when it
+// is not set, and on a Mac without it ~/Library/Application Support.
 func dataFolder(environment func(string) string, system string) (string, error) {
 	if folder := environment(dataVariable); folder != "" {
 		return filepath.Abs(folder)
@@ -93,7 +100,8 @@ func dataFolder(environment func(string) string, system string) (string, error) 
 	return filepath.Join(home, ".local", "share", "cayk"), nil
 }
 
-// authorityFolder is the folder in the data folder for the authority on a YubiKey.
+// authorityFolder is the folder in the data folder for the authority on
+// a YubiKey.
 func authorityFolder(environment func(string) string, system string, yubiKey uint32) (string, error) {
 	folder, err := dataFolder(environment, system)
 	if err != nil {
@@ -111,7 +119,8 @@ func defaultLedgerPath(environment func(string) string, system string, yubiKey u
 	return filepath.Join(folder, ledgerName), nil
 }
 
-// entries reads the whole ledger, which is empty when there is no file yet.
+// entries reads the whole ledger, which is empty when there is no file
+// yet.
 func (ledger ledger) entries() ([]entry, error) {
 	file, err := os.Open(ledger.path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -129,7 +138,8 @@ func (ledger ledger) entries() ([]entry, error) {
 			continue
 		}
 		var found entry
-		// A ledger that can't be read can't say a request is new.
+		// A ledger that can't be read can't say a request is
+		// new.
 		if err := json.Unmarshal(scanner.Bytes(), &found); err != nil {
 			return nil, fmt.Errorf("%s, line %d: %v", ledger.path, line, err)
 		}
@@ -138,8 +148,8 @@ func (ledger ledger) entries() ([]entry, error) {
 	return entries, scanner.Err()
 }
 
-// find returns the entry among entries for an attestation serial, or nil when no request with
-// it was signed.
+// find returns the entry among entries for an attestation serial, or
+// nil when no request with it was signed.
 func find(entries []entry, attestationSerial string) *entry {
 	if attestationSerial == "" {
 		return nil
@@ -152,8 +162,8 @@ func find(entries []entry, attestationSerial string) *entry {
 	return nil
 }
 
-// nextSerial is the serial number for the next certificate: one more than the greatest among
-// entries, and 0 for the first.
+// nextSerial is the serial number for the next certificate: one more
+// than the greatest among entries, and 0 for the first.
 func nextSerial(entries []entry) (uint64, error) {
 	next := uint64(0)
 	for _, entry := range entries {

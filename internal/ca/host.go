@@ -16,13 +16,14 @@ import (
 	"github.com/ddz/cayk/internal/hostrequest"
 )
 
-// A host request is the one cayk host makes for a host key in a TPM, which
-// docs/host-certificate-request.md describes. It is signed as a YubiKey's request is, but its
-// certificate is given out only wrapped, in a reply that the request's TPM alone opens: nothing
-// in the request shows that its keys are in that TPM, and the reply is what does.
+// A host request is the one cayk host makes for a host key in a TPM,
+// which docs/host-certificate-request.md describes. It is signed as a
+// YubiKey's request is, but its certificate is given out only wrapped,
+// in a reply that the request's TPM alone opens: nothing in the request
+// shows that its keys are in that TPM, and the reply is what does.
 
-// isHostRequest tells a host's request from a YubiKey's by the endorsement key's certificate
-// that only a host's holds.
+// isHostRequest tells a host's request from a YubiKey's by the
+// endorsement key's certificate that only a host's holds.
 func isHostRequest(location string) bool {
 	archive, err := zip.OpenReader(location)
 	if err != nil {
@@ -37,9 +38,10 @@ func isHostRequest(location string) bool {
 	return false
 }
 
-// hostOptions say which TPMs a host request may come from. No TPM maker's authority is pinned,
-// since there are many makers, so --tpm-ca names the ones that are trusted: a certificate
-// that signed itself is a root, and any other may stand between a root and a TPM.
+// hostOptions say which TPMs a host request may come from. No TPM
+// maker's authority is pinned, since there are many makers, so --tpm-ca
+// names the ones that are trusted: a certificate that signed itself is
+// a root, and any other may stand between a root and a TPM.
 func (trust *trust) hostOptions(now time.Time) (hostrequest.Options, error) {
 	options := hostrequest.Options{Now: now}
 	if len(trust.tpmCAs) == 0 {
@@ -68,7 +70,8 @@ func (trust *trust) hostOptions(now time.Time) (hostrequest.Options, error) {
 	return options, nil
 }
 
-// verifiedHost reads and verifies the host request at location, printing what it attests.
+// verifiedHost reads and verifies the host request at location,
+// printing what it attests.
 func (program program) verifiedHost(location string, trust *trust) (*hostrequest.Request, *hostrequest.Facts, error) {
 	options, err := trust.hostOptions(program.now())
 	if err != nil {
@@ -99,8 +102,9 @@ func printHostFacts(out io.Writer, facts *hostrequest.Facts) {
 	fmt.Fprintln(out, "  Note: only the reply shows that these keys are in that TPM, which alone opens it")
 }
 
-// writeReply wraps a host's certificate for the request's TPM and saves the reply beside the
-// request. The certificate itself is saved nowhere.
+// writeReply wraps a host's certificate for the request's TPM and saves
+// the reply beside the request. The certificate itself is saved
+// nowhere.
 func writeReply(request *pending, certificate []byte) (string, error) {
 	reply, err := hostrequest.Wrap(request.host, request.hostFacts, certificate, rand.Reader)
 	if err != nil {
@@ -113,9 +117,9 @@ func writeReply(request *pending, certificate []byte) (string, error) {
 // The option that has ssh-keygen make a host's certificate.
 const hostOption = "-h"
 
-// checkKinds refuses a run whose certificates would be of the wrong kind for a request: a host
-// request is only ever signed as a host's, and what ssh-keygen is told holds for every request
-// of a run.
+// checkKinds refuses a run whose certificates would be of the wrong
+// kind for a request: a host request is only ever signed as a host's,
+// and what ssh-keygen is told holds for every request of a run.
 func checkKinds(passed []string, hosts, others int) error {
 	asHost := false
 	for _, argument := range passed {

@@ -212,7 +212,8 @@ func TestADevelopmentKeyIsAcceptedWhenAllowed(t *testing.T) {
 	}
 }
 
-// Apple's certificate for the key lasts three days, and Cayk keeps the key far longer.
+// Apple's certificate for the key lasts three days, and Cayk keeps the
+// key far longer.
 func TestAnExpiredKeyCertificateIsNotedAndAccepted(t *testing.T) {
 	made := requesttest.Make(t, requesttest.Spec{KeyCertificateExpired: true})
 
@@ -250,7 +251,8 @@ func TestARequestIsReadFromAnArchiveOrAFolder(t *testing.T) {
 		made.Name + ".pub":             made.PublicKey,
 		made.Name + "-attestation.pem": made.Attestation,
 		made.Name + "-appattest.json":  made.AppAttest,
-		// What ssh-keygen -s leaves beside the key, and what a Mac leaves anywhere.
+		// What ssh-keygen -s leaves beside the key, and what a
+		// Mac leaves anywhere.
 		made.Name + "-cert.pub": []byte("a certificate\n"),
 		".DS_Store":             []byte("clutter"),
 	} {

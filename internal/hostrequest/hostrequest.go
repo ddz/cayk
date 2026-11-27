@@ -1,13 +1,17 @@
-// Package hostrequest is the certificate request a host makes for an SSH host key in its TPM, and
-// the reply a certificate authority makes to it.
+// Package hostrequest is the certificate request a host makes for an
+// SSH host key in its TPM, and the reply a certificate authority makes
+// to it.
 //
-// A request is five files in a zip archive: the SSH public key, the certificate of the TPM's
-// endorsement key, the public areas of the host key and of an attestation key, and that
-// attestation key's certification of the host key. A reply is two: the host certificate,
-// encrypted, and a credential that only the request's TPM can turn into the key that decrypts it.
-// docs/host-certificate-request.md describes both.
+// A request is five files in a zip archive: the SSH public key, the
+// certificate of the TPM's endorsement key, the public areas of the
+// host key and of an attestation key, and that attestation key's
+// certification of the host key. A reply is two: the host certificate,
+// encrypted, and a credential that only the request's TPM can turn into
+// the key that decrypts it. docs/host-certificate-request.md describes
+// both.
 //
-// cayk host makes requests and opens replies. Verify and Wrap are the authority's half.
+// cayk host makes requests and opens replies. Verify and Wrap are the
+// authority's half.
 package hostrequest
 
 import (
@@ -28,7 +32,8 @@ import (
 	"github.com/google/go-tpm/tpm2"
 )
 
-// What a request's files end with, after the name they share, as in "host-web1.pub".
+// What a request's files end with, after the name they share, as in
+// "host-web1.pub".
 const (
 	PublicKeySuffix     = ".pub"
 	EndorsementSuffix   = "-ek.pem"
@@ -43,18 +48,21 @@ const (
 	CertificateSuffix = "-cert.enc"
 )
 
-// ReplySuffix is what a reply's archive ends with, after the request's name.
+// ReplySuffix is what a reply's archive ends with, after the request's
+// name.
 const ReplySuffix = "-reply.zip"
 
 const (
-	// What the certification's qualifying data is a hash of, before the public key file.
+	// What the certification's qualifying data is a hash of, before
+	// the public key file.
 	qualifyingContext = "cayk-request-v1"
 	// The additional data the certificate is encrypted with.
 	replyContext = "cayk-reply-v1"
 )
 
-// KeySize is the size of the key a reply's certificate is encrypted with, which is as much as a
-// credential for an endorsement key that names with SHA-256 holds.
+// KeySize is the size of the key a reply's certificate is encrypted
+// with, which is as much as a credential for an endorsement key that
+// names with SHA-256 holds.
 const KeySize = 32
 
 // No file of a request or reply comes near this.
@@ -62,17 +70,21 @@ const maxFileSize = 1 << 20
 
 // A Request is a request's five files, as they are in the archive.
 type Request struct {
-	// Name is the public key file's name without ".pub", as in "host-web1".
+	// Name is the public key file's name without ".pub", as in
+	// "host-web1".
 	Name string
-	// PublicKey is the SSH public key, one line as ssh-keygen writes it.
+	// PublicKey is the SSH public key, one line as ssh-keygen
+	// writes it.
 	PublicKey []byte
-	// Endorsement is the endorsement key's certificate in PEM, then any certificates the
-	// TPM holds of the authorities that issued it.
+	// Endorsement is the endorsement key's certificate in PEM, then
+	// any certificates the TPM holds of the authorities that issued
+	// it.
 	Endorsement []byte
-	// Key and Attestation are the host key's and the attestation key's public areas, each a
-	// TPM2B_PUBLIC.
+	// Key and Attestation are the host key's and the attestation
+	// key's public areas, each a TPM2B_PUBLIC.
 	Key, Attestation []byte
-	// Certification is what TPM2_Certify returned: a TPM2B_ATTEST, then a TPMT_SIGNATURE.
+	// Certification is what TPM2_Certify returned: a TPM2B_ATTEST,
+	// then a TPMT_SIGNATURE.
 	Certification []byte
 }
 
@@ -80,15 +92,17 @@ type Request struct {
 type Reply struct {
 	// Name is the request's.
 	Name string
-	// Credential is what TPM2_MakeCredential makes: a TPM2B_ID_OBJECT, then a
-	// TPM2B_ENCRYPTED_SECRET.
+	// Credential is what TPM2_MakeCredential makes: a
+	// TPM2B_ID_OBJECT, then a TPM2B_ENCRYPTED_SECRET.
 	Credential []byte
-	// Certificate is the host certificate, sealed with the key in the credential.
+	// Certificate is the host certificate, sealed with the key in
+	// the credential.
 	Certificate []byte
 }
 
-// QualifyingData is what a request's certification carries as its qualifying data, which ties
-// it to the public key file and so to the host name in that file's comment.
+// QualifyingData is what a request's certification carries as its
+// qualifying data, which ties it to the public key file and so to the
+// host name in that file's comment.
 func QualifyingData(publicKeyFile []byte) []byte {
 	hash := sha256.New()
 	hash.Write([]byte(qualifyingContext))
@@ -97,14 +111,16 @@ func QualifyingData(publicKeyFile []byte) []byte {
 	return hash.Sum(nil)
 }
 
-// Fingerprint names a public key by the SHA-256 of its SubjectPublicKeyInfo, written as
-// ssh-keygen writes a key's fingerprint.
+// Fingerprint names a public key by the SHA-256 of its
+// SubjectPublicKeyInfo, written as ssh-keygen writes a key's
+// fingerprint.
 func Fingerprint(subjectPublicKeyInfo []byte) string {
 	sum := sha256.Sum256(subjectPublicKeyInfo)
 	return "SHA256:" + base64.RawStdEncoding.EncodeToString(sum[:])
 }
 
-// Write saves the request as an archive at location, its files stored without compression.
+// Write saves the request as an archive at location, its files stored
+// without compression.
 func (request *Request) Write(location string) error {
 	return writeArchive(location, []member{
 		{request.Name + PublicKeySuffix, request.PublicKey},
@@ -169,8 +185,9 @@ func ReadReply(location string) (*Reply, error) {
 	return reply, nil
 }
 
-// SplitCredential gives the two parts of a reply's credential as TPM2_ActivateCredential takes
-// them: the contents of the TPM2B_ID_OBJECT and of the TPM2B_ENCRYPTED_SECRET.
+// SplitCredential gives the two parts of a reply's credential as
+// TPM2_ActivateCredential takes them: the contents of the
+// TPM2B_ID_OBJECT and of the TPM2B_ENCRYPTED_SECRET.
 func SplitCredential(credential []byte) (idObject, secret []byte, err error) {
 	idObject, rest, err := sized(credential)
 	if err == nil {
@@ -186,8 +203,8 @@ func joinCredential(idObject, secret []byte) []byte {
 	return append(withSize(idObject), withSize(secret)...)
 }
 
-// SplitCertification gives the two parts of a request's certification: the contents of the
-// TPM2B_ATTEST, and the TPMT_SIGNATURE.
+// SplitCertification gives the two parts of a request's certification:
+// the contents of the TPM2B_ATTEST, and the TPMT_SIGNATURE.
 func SplitCertification(certification []byte) (attest, signature []byte, err error) {
 	attest, signature, err = sized(certification)
 	if err != nil || len(signature) == 0 {
@@ -201,7 +218,8 @@ func JoinCertification(attest []byte, signature tpm2.TPMTSignature) []byte {
 	return append(withSize(attest), tpm2.Marshal(signature)...)
 }
 
-// sized reads what a TPM2B holds: two bytes of size, then that many bytes.
+// sized reads what a TPM2B holds: two bytes of size, then that many
+// bytes.
 func sized(data []byte) (contents, rest []byte, err error) {
 	if len(data) < 2 {
 		return nil, nil, io.ErrUnexpectedEOF
@@ -217,7 +235,8 @@ func withSize(contents []byte) []byte {
 	return append(binary.BigEndian.AppendUint16(nil, uint16(len(contents))), contents...)
 }
 
-// seal encrypts a certificate with a reply's key, which is used this once.
+// seal encrypts a certificate with a reply's key, which is used this
+// once.
 func seal(key, certificate []byte, random io.Reader) ([]byte, error) {
 	aead, err := replyCipher(key)
 	if err != nil {
@@ -230,7 +249,8 @@ func seal(key, certificate []byte, random io.Reader) ([]byte, error) {
 	return aead.Seal(nonce, nonce, certificate, []byte(replyContext)), nil
 }
 
-// OpenCertificate decrypts a reply's certificate with the key its credential held.
+// OpenCertificate decrypts a reply's certificate with the key its
+// credential held.
 func OpenCertificate(key, sealed []byte) ([]byte, error) {
 	aead, err := replyCipher(key)
 	if err != nil {

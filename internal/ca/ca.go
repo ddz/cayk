@@ -1,8 +1,10 @@
-// Package ca is the cayk ca command, a certificate authority for Cayk's certificate requests.
+// Package ca is the cayk ca command, a certificate authority for Cayk's
+// certificate requests.
 //
-// It verifies a user's request, as docs/user-certificate-request.md describes, and has ssh-keygen
-// sign an SSH certificate for its public key with the key in PIV slot 9C of a YubiKey. It does the
-// same for a host's request, which docs/host-certificate-request.md describes.
+// It verifies a user's request, as docs/user-certificate-request.md
+// describes, and has ssh-keygen sign an SSH certificate for its public
+// key with the key in PIV slot 9C of a YubiKey. It does the same for a
+// host's request, which docs/host-certificate-request.md describes.
 package ca
 
 import (
@@ -58,22 +60,27 @@ for cayk host accept on the host.
   cayk ca sign --tpm-ca makers.pem -h -I web1.example.com -n web1.example.com -V +52w host-web1.example.com.zip
 `
 
-// program is the command with what it reaches outside itself, which tests replace.
+// program is the command with what it reaches outside itself, which
+// tests replace.
 type program struct {
 	out, err io.Writer
 	now      func() time.Time
-	// openAuthority opens the authority's key on the YubiKey with the given serial number, or
-	// on the only one connected when it is 0.
+	// openAuthority opens the authority's key on the YubiKey with
+	// the given serial number, or on the only one connected when it
+	// is 0.
 	openAuthority func(serial uint32) (*authority, error)
-	// openCard opens the YubiKey that init makes the authority's, and returns its serial number.
+	// openCard opens the YubiKey that init makes the authority's,
+	// and returns its serial number.
 	openCard func(serial uint32) (card, uint32, error)
-	// terminal is where init asks before it erases and shows the PIN and PUK it made.
+	// terminal is where init asks before it erases and shows the
+	// PIN and PUK it made.
 	terminal func() (io.ReadWriteCloser, error)
 	// random is where the PIN, PUK and management key come from.
 	random io.Reader
 }
 
-// Run runs cayk ca with the arguments after those two words, and returns its exit status.
+// Run runs cayk ca with the arguments after those two words, and
+// returns its exit status.
 func Run(arguments []string) int {
 	program := program{
 		out: os.Stdout,
@@ -223,7 +230,8 @@ func (trust *trust) options(now time.Time) (request.Options, error) {
 	return options, nil
 }
 
-// verified reads and verifies the request at location, printing what it attests.
+// verified reads and verifies the request at location, printing what it
+// attests.
 func (program program) verified(location string, trust *trust) (*request.Files, *request.Facts, error) {
 	options, err := trust.options(program.now())
 	if err != nil {
@@ -298,7 +306,8 @@ func (program program) sign(arguments []string) error {
 	}
 	defer os.RemoveAll(folder)
 
-	// Each request is verified, and its place in ssh-keygen's arguments taken by its public key.
+	// Each request is verified, and its place in ssh-keygen's
+	// arguments taken by its public key.
 	var pendings []*pending
 	hosts := 0
 	seen := map[string]bool{}
@@ -343,8 +352,9 @@ func (program program) sign(arguments []string) error {
 		return err
 	}
 
-	// The ledger is read only now that the authority's YubiKey is held, and written before it is
-	// let go, so no other run reads it in between.
+	// The ledger is read only now that the authority's YubiKey is
+	// held, and written before it is let go, so no other run reads
+	// it in between.
 	authority, err := program.openAuthority(uint32(*device))
 	if err != nil {
 		return err
@@ -360,8 +370,9 @@ func (program program) sign(arguments []string) error {
 	if err != nil {
 		return fmt.Errorf("the ledger can't be read: %v", err)
 	}
-	// A request is signed once: the YubiKey gave its attestation a serial number of its own.
-	// A host's request may be signed again, which is how its certificate is renewed.
+	// A request is signed once: the YubiKey gave its attestation a
+	// serial number of its own. A host's request may be signed
+	// again, which is how its certificate is renewed.
 	for _, request := range pendings {
 		if request.facts == nil {
 			continue
@@ -371,7 +382,8 @@ func (program program) sign(arguments []string) error {
 				request.location, earlier.Time.Local().Format("2006-01-02 at 15:04"), earlier.Identity, ledger.path)
 		}
 	}
-	// Certificates are numbered in the order they are signed, from 0.
+	// Certificates are numbered in the order they are signed, from
+	// 0.
 	first, err := nextSerial(recorded)
 	if err != nil {
 		return err
@@ -412,7 +424,8 @@ func (program program) sign(arguments []string) error {
 			until := time.Unix(int64(certificate.ValidBefore), 0).UTC()
 			signed.ValidBefore = &until
 		}
-		// The ledger comes first: a certificate that is handed out has always been recorded.
+		// The ledger comes first: a certificate that is handed
+		// out has always been recorded.
 		if err := ledger.add(signed); err != nil {
 			return fmt.Errorf("the certificate for %s was signed but not saved, since the ledger can't be written: %v", request.location, err)
 		}
@@ -428,7 +441,8 @@ func (program program) sign(arguments []string) error {
 			fmt.Fprintf(program.out, "Signed. The reply, which only the request's TPM opens, is %s\n", output)
 			continue
 		}
-		// Beside the request, where ssh-keygen would have written it beside the public key.
+		// Beside the request, where ssh-keygen would have
+		// written it beside the public key.
 		output := filepath.Join(filepath.Dir(request.location), filepath.Base(certificatePath(request.publicKey)))
 		if err := os.WriteFile(output, contents, 0o644); err != nil {
 			return fmt.Errorf("%s is recorded as signed, but its certificate can't be written: %v", request.location, err)
@@ -454,8 +468,8 @@ func (program program) publicKey(arguments []string) error {
 	return nil
 }
 
-// askPIN reads the PIN from the terminal, without showing it. It is given to the YubiKey and
-// kept nowhere.
+// askPIN reads the PIN from the terminal, without showing it. It is
+// given to the YubiKey and kept nowhere.
 func askPIN(serial uint32) (string, error) {
 	terminal, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {

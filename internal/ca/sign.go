@@ -21,16 +21,19 @@ import (
 	"github.com/ddz/cayk/internal/hostrequest"
 )
 
-// ssh-keygen makes the certificates, so that what it can put in one is what ca can. ca gives it
-// the authority's key by being its SSH agent for as long as it runs.
+// ssh-keygen makes the certificates, so that what it can put in one is
+// what ca can. ca gives it the authority's key by being its SSH agent
+// for as long as it runs.
 
-// A keyAgent is an SSH agent that holds the authority's key and nothing else.
+// A keyAgent is an SSH agent that holds the authority's key and nothing
+// else.
 type keyAgent struct {
 	signer  ssh.Signer
 	comment string
 
 	lock sync.Mutex
-	// failure is why the key last refused to sign, which ssh-keygen is not told.
+	// failure is why the key last refused to sign, which ssh-keygen
+	// is not told.
 	failure error
 }
 
@@ -49,7 +52,8 @@ func (keys *keyAgent) SignWithFlags(key ssh.PublicKey, data []byte, flags agent.
 	if !bytes.Equal(key.Marshal(), keys.signer.PublicKey().Marshal()) {
 		return nil, errOnlySigns
 	}
-	// An RSA key signs with the SHA-2 that ssh-keygen asks for, not the SHA-1 of ssh-rsa.
+	// An RSA key signs with the SHA-2 that ssh-keygen asks for, not
+	// the SHA-1 of ssh-rsa.
 	algorithm := ""
 	switch {
 	case flags&agent.SignatureFlagRsaSha512 != 0:
@@ -88,7 +92,8 @@ func (keys *keyAgent) Extension(string, []byte) ([]byte, error) {
 	return nil, agent.ErrExtensionUnsupported
 }
 
-// serve answers on a socket at path until the returned function is called.
+// serve answers on a socket at path until the returned function is
+// called.
 func (keys *keyAgent) serve(path string) (stop func(), err error) {
 	listener, err := net.Listen("unix", path)
 	if err != nil {
@@ -109,9 +114,10 @@ func (keys *keyAgent) serve(path string) (stop func(), err error) {
 	return func() { listener.Close() }, nil
 }
 
-// splitSignArguments tells cayk ca sign's own options, which flags defines, from what is passed to
-// ssh-keygen. ca's are written with two dashes, which ssh-keygen has no options with, and are
-// also taken with one, as ca's other commands take them.
+// splitSignArguments tells cayk ca sign's own options, which flags
+// defines, from what is passed to ssh-keygen. ca's are written with two
+// dashes, which ssh-keygen has no options with, and are also taken with
+// one, as ca's other commands take them.
 func splitSignArguments(arguments []string, flags *flag.FlagSet) (own, passed []string, err error) {
 	for index := 0; index < len(arguments); index++ {
 		argument := arguments[index]
@@ -145,22 +151,24 @@ func splitSignArguments(arguments []string, flags *flag.FlagSet) (own, passed []
 	return own, passed, nil
 }
 
-// isRequest says whether an argument for ssh-keygen names a request, which ca verifies and
-// replaces with the public key inside.
+// isRequest says whether an argument for ssh-keygen names a request,
+// which ca verifies and replaces with the public key inside.
 func isRequest(argument string) bool {
 	return strings.HasSuffix(strings.ToLower(argument), ".zip")
 }
 
-// A pending request is one that was verified and awaits its certificate.
+// A pending request is one that was verified and awaits its
+// certificate.
 type pending struct {
 	location string
-	// name is the request's, as in "yubikey-12345678-9A" or "host-web1", and key the key it
-	// asks a certificate for.
+	// name is the request's, as in "yubikey-12345678-9A" or
+	// "host-web1", and key the key it asks a certificate for.
 	name string
 	key  ssh.PublicKey
 	// facts are what a YubiKey's request attests.
 	facts *request.Facts
-	// host and hostFacts are a host's request and what it attests, in place of facts.
+	// host and hostFacts are a host's request and what it attests,
+	// in place of facts.
 	host      *hostrequest.Request
 	hostFacts *hostrequest.Facts
 	// publicKey is where ssh-keygen reads the request's public key.
@@ -172,8 +180,8 @@ func certificatePath(publicKey string) string {
 	return strings.TrimSuffix(publicKey, ".pub") + "-cert.pub"
 }
 
-// without drops each of some texts from what is written, which keeps the folder ca works in out
-// of what ssh-keygen says.
+// without drops each of some texts from what is written, which keeps
+// the folder ca works in out of what ssh-keygen says.
 type without struct {
 	to    io.Writer
 	texts []string
@@ -190,9 +198,11 @@ func (without without) Write(written []byte) (int, error) {
 	return len(written), nil
 }
 
-// keygenSign runs ssh-keygen with the arguments, in which each request's place is taken by its
-// public key in folder, and returns the certificate it made for each request. The certificates
-// stay in folder. The certificates are numbered from first, in the order of the requests.
+// keygenSign runs ssh-keygen with the arguments, in which each
+// request's place is taken by its public key in folder, and returns the
+// certificate it made for each request. The certificates stay in
+// folder. The certificates are numbered from first, in the order of the
+// requests.
 func (program program) keygenSign(authority *authority, folder string, first uint64, arguments []string, requests []*pending) ([]*ssh.Certificate, error) {
 	keygen, err := exec.LookPath("ssh-keygen")
 	if err != nil {
@@ -211,8 +221,9 @@ func (program program) keygenSign(authority *authority, folder string, first uin
 	}
 	defer stop()
 
-	// -U has ssh-keygen sign with the agent's key that -s names, and the plus has it count up
-	// from the serial number, a certificate at a time.
+	// -U has ssh-keygen sign with the agent's key that -s names,
+	// and the plus has it count up from the serial number, a
+	// certificate at a time.
 	own := []string{"-U", "-s", authorityFile, "-z", fmt.Sprintf("+%d", first)}
 	command := exec.Command(keygen, append(own, arguments...)...)
 	command.Env = append(os.Environ(), "SSH_AUTH_SOCK="+socket)
@@ -240,7 +251,8 @@ func (program program) keygenSign(authority *authority, folder string, first uin
 		if err != nil || !isCertificate {
 			return nil, fmt.Errorf("what ssh-keygen made for %s is not a certificate", request.location)
 		}
-		// Arguments that had ssh-keygen sign with another key, or another key, end here.
+		// Arguments that had ssh-keygen sign with another key,
+		// or another key, end here.
 		if !bytes.Equal(certificate.SignatureKey.Marshal(), public.Marshal()) {
 			return nil, fmt.Errorf("the certificate for %s was not signed by the authority's key", request.location)
 		}

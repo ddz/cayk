@@ -14,30 +14,35 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// tpm2-pkcs11 has no call to certify a key, so the host key is taken out of its token as the
-// TPM's own blobs and certified beside it. tpm2_ptool, which comes with tpm2-pkcs11, exports
-// them, and with them the key's authorization, which the token keeps encrypted under its PIN.
-// The private blob is still wrapped by the TPM, so nothing that leaves the token is the key.
+// tpm2-pkcs11 has no call to certify a key, so the host key is taken
+// out of its token as the TPM's own blobs and certified beside it.
+// tpm2_ptool, which comes with tpm2-pkcs11, exports them, and with them
+// the key's authorization, which the token keeps encrypted under its
+// PIN. The private blob is still wrapped by the TPM, so nothing that
+// leaves the token is the key.
 
 // keySource says which key of which token is the host key.
 type keySource struct {
 	token, label string
-	// pinFile holds the token's user PIN. A token made with an empty PIN needs none.
+	// pinFile holds the token's user PIN. A token made with an
+	// empty PIN needs none.
 	pinFile string
-	// store is the folder of the tpm2-pkcs11 store, when it is not where tpm2_ptool looks.
+	// store is the folder of the tpm2-pkcs11 store, when it is not
+	// where tpm2_ptool looks.
 	store string
-	// parent is the handle of the token's primary key, when it is not to be read from the
-	// export.
+	// parent is the handle of the token's primary key, when it is
+	// not to be read from the export.
 	parent uint
 }
 
 // An exportedKey is a key as tpm2_ptool exports it.
 type exportedKey struct {
-	// public and private are a TPM2B_PUBLIC and a TPM2B_PRIVATE, as tpm2-tools has them.
+	// public and private are a TPM2B_PUBLIC and a TPM2B_PRIVATE, as
+	// tpm2-tools has them.
 	public, private []byte
 	auth            []byte
-	// parent is the persistent handle of the token's primary key, and parentName its name,
-	// when the export gave one.
+	// parent is the persistent handle of the token's primary key,
+	// and parentName its name, when the export gave one.
 	parent     tpm2.TPMHandle
 	parentName []byte
 	parentAuth []byte
@@ -75,7 +80,8 @@ func exportKey(source keySource) (*exportedKey, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the PIN can't be read: %v", err)
 		}
-		// tpm2_ptool takes the PIN no other way than as an argument.
+		// tpm2_ptool takes the PIN no other way than as an
+		// argument.
 		arguments = append(arguments, "--userpin", strings.TrimRight(string(pin), "\r\n"))
 	}
 	command := exec.Command(tool, arguments...)
@@ -105,8 +111,8 @@ func exportKey(source keySource) (*exportedKey, error) {
 		key.parent = tpm2.TPMHandle(source.parent)
 		return key, nil
 	}
-	// A token's primary key is persistent unless the token was made otherwise, and then the
-	// export names it.
+	// A token's primary key is persistent unless the token was made
+	// otherwise, and then the export names it.
 	reference, err := os.ReadFile(prefix + ".tr")
 	if err != nil {
 		return nil, errors.New("the token's primary key is not a persistent one, which is the only kind cayk host loads a key under")
@@ -117,9 +123,10 @@ func exportKey(source keySource) (*exportedKey, error) {
 	return key, nil
 }
 
-// persistentHandle reads the handle and name out of a serialized ESYS_TR, which is how
-// tpm2-pkcs11 refers to a token's primary key: the TPM's handle, in four bytes, then the name as
-// a TPM2B_NAME, then what the TSS keeps besides.
+// persistentHandle reads the handle and name out of a serialized
+// ESYS_TR, which is how tpm2-pkcs11 refers to a token's primary key:
+// the TPM's handle, in four bytes, then the name as a TPM2B_NAME, then
+// what the TSS keeps besides.
 func persistentHandle(reference []byte) (tpm2.TPMHandle, []byte, error) {
 	if len(reference) < 6 {
 		return 0, nil, errors.New("the reference is too short")

@@ -1,8 +1,10 @@
-// Package hostrequesttest makes host certificate requests with no TPM, and opens their replies as
-// a TPM would, for the tests of a certificate authority.
+// Package hostrequesttest makes host certificate requests with no TPM,
+// and opens their replies as a TPM would, for the tests of a
+// certificate authority.
 //
-// The keys of such a request are in memory, which is what a real request shows its keys are
-// not. It verifies all the same, since the public areas say what a TPM's would.
+// The keys of such a request are in memory, which is what a real
+// request shows its keys are not. It verifies all the same, since the
+// public areas say what a TPM's would.
 package hostrequesttest
 
 import (
@@ -32,15 +34,18 @@ import (
 	"github.com/ddz/cayk/internal/hostrequest"
 )
 
-// A Host is a made-up host with a made-up TPM, and the request it makes.
+// A Host is a made-up host with a made-up TPM, and the request it
+// makes.
 type Host struct {
-	// Name is the host's name, and the request is named "host-" and that.
+	// Name is the host's name, and the request is named "host-" and
+	// that.
 	Name string
 	// Maker is the root that certifies the TPM's endorsement key.
 	Maker *x509.Certificate
 	// HostKey is the key the request is for.
 	HostKey ssh.PublicKey
-	// Request is the request, which a test may change before it is written.
+	// Request is the request, which a test may change before it is
+	// written.
 	Request *hostrequest.Request
 
 	endorsement     *rsa.PrivateKey
@@ -64,7 +69,8 @@ func eccPoint(key *ecdsa.PublicKey) tpm2.TPMUPublicID {
 	})
 }
 
-// eccKey is the public area of a P-256 key that is fixed to its TPM and was generated there.
+// eccKey is the public area of a P-256 key that is fixed to its TPM and
+// was generated there.
 func eccKey(key *ecdsa.PublicKey, restricted bool) tpm2.TPMTPublic {
 	public := tpm2.TPMTPublic{
 		Type:    tpm2.TPMAlgECC,
@@ -92,8 +98,8 @@ func eccKey(key *ecdsa.PublicKey, restricted bool) tpm2.TPMTPublic {
 	return public
 }
 
-// Make makes a host of a name, with an RSA endorsement key that a new maker certifies, and its
-// request.
+// Make makes a host of a name, with an RSA endorsement key that a new
+// maker certifies, and its request.
 func Make(t testing.TB, name string) *Host {
 	t.Helper()
 	host := &Host{Name: name}
@@ -163,8 +169,8 @@ func Make(t testing.TB, name string) *Host {
 	return host
 }
 
-// Write saves the request in a folder, with the maker's root beside it as tpm-maker.pem, and
-// returns where the request is.
+// Write saves the request in a folder, with the maker's root beside it
+// as tpm-maker.pem, and returns where the request is.
 func (host *Host) Write(t testing.TB, folder string) string {
 	t.Helper()
 	maker := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: host.Maker.Raw})
@@ -178,8 +184,9 @@ func (host *Host) Write(t testing.TB, folder string) string {
 	return location
 }
 
-// Open opens the reply at a location as the host's TPM would, with TPM2_ActivateCredential for
-// its endorsement key and attestation key, and returns the certificate.
+// Open opens the reply at a location as the host's TPM would, with
+// TPM2_ActivateCredential for its endorsement key and attestation key,
+// and returns the certificate.
 func (host *Host) Open(location string) ([]byte, error) {
 	reply, err := hostrequest.ReadReply(location)
 	if err != nil {
@@ -196,9 +203,10 @@ func (host *Host) Open(location string) ([]byte, error) {
 	return hostrequest.OpenCertificate(key, reply.Certificate)
 }
 
-// activate is TPM2_ActivateCredential for an RSA endorsement key of the standard template: the
-// seed is decrypted with the key, and from it come the key that checks the credential, by name,
-// and the key that decrypts it.
+// activate is TPM2_ActivateCredential for an RSA endorsement key of the
+// standard template: the seed is decrypted with the key, and from it
+// come the key that checks the credential, by name, and the key that
+// decrypts it.
 func activate(endorsement *rsa.PrivateKey, name, idObject, secret []byte) ([]byte, error) {
 	seed, err := rsa.DecryptOAEP(sha256.New(), nil, endorsement, secret, []byte("IDENTITY\x00"))
 	if err != nil {

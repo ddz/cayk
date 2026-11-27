@@ -21,16 +21,18 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// The subject alternative name, which names the TPM's maker, model and version in an endorsement
-// key's certificate. It is critical there, and crypto/x509 does not read the form it takes.
+// The subject alternative name, which names the TPM's maker, model and
+// version in an endorsement key's certificate. It is critical there,
+// and crypto/x509 does not read the form it takes.
 var subjectAlternativeName = asn1.ObjectIdentifier{2, 5, 29, 17}
 
 // Options say which TPMs a request may come from.
 type Options struct {
-	// Roots are the TPM makers' authorities that an endorsement key's certificate must chain to.
+	// Roots are the TPM makers' authorities that an endorsement
+	// key's certificate must chain to.
 	Roots []*x509.Certificate
-	// Intermediates are authorities between those and the certificate, beside any the request
-	// brings itself.
+	// Intermediates are authorities between those and the
+	// certificate, beside any the request brings itself.
 	Intermediates []*x509.Certificate
 	// Now is when the request is verified.
 	Now time.Time
@@ -38,16 +40,19 @@ type Options struct {
 
 // Facts are what a verified request attests.
 type Facts struct {
-	// PublicKey is the host key, and Comment what the public key file says after it, which is
-	// the host's name as the host gave it.
+	// PublicKey is the host key, and Comment what the public key
+	// file says after it, which is the host's name as the host gave
+	// it.
 	PublicKey ssh.PublicKey
 	Comment   string
-	// Endorsement is the endorsement key's certificate, and EndorsementFingerprint names its
-	// key, which is the TPM's for as long as the TPM lasts.
+	// Endorsement is the endorsement key's certificate, and
+	// EndorsementFingerprint names its key, which is the TPM's for
+	// as long as the TPM lasts.
 	Endorsement            *x509.Certificate
 	EndorsementFingerprint string
-	// Clock, ResetCount and RestartCount are the TPM's when it certified the key, which order
-	// one TPM's requests. FirmwareVersion is the TPM's.
+	// Clock, ResetCount and RestartCount are the TPM's when it
+	// certified the key, which order one TPM's requests.
+	// FirmwareVersion is the TPM's.
 	Clock           uint64
 	ResetCount      uint32
 	RestartCount    uint32
@@ -82,9 +87,10 @@ func ParseCertificates(contents []byte) ([]*x509.Certificate, error) {
 	return certificates, nil
 }
 
-// EndorsementKey gives the endorsement key that a certificate is for as the TPM's own public
-// area for it, which is the TCG's standard template with the key filled in: RSA 2048 or ECC
-// P-256. A credential is made for that, and its name is the one the TPM knows the key by.
+// EndorsementKey gives the endorsement key that a certificate is for as
+// the TPM's own public area for it, which is the TCG's standard
+// template with the key filled in: RSA 2048 or ECC P-256. A credential
+// is made for that, and its name is the one the TPM knows the key by.
 func EndorsementKey(certificate *x509.Certificate) (*tpm2.TPMTPublic, error) {
 	switch key := certificate.PublicKey.(type) {
 	case *rsa.PublicKey:
@@ -111,7 +117,8 @@ func EndorsementKey(certificate *x509.Certificate) (*tpm2.TPMTPublic, error) {
 	}
 }
 
-// PublicFingerprint names the key in a TPM's public area, as Fingerprint does.
+// PublicFingerprint names the key in a TPM's public area, as
+// Fingerprint does.
 func PublicFingerprint(public *tpm2.TPMTPublic) (string, error) {
 	key, err := tpm2.Pub(*public)
 	if err != nil {
@@ -150,13 +157,15 @@ func publicArea(file []byte, what string) (*tpm2.TPMTPublic, error) {
 	return public, nil
 }
 
-// Verify checks a request and returns what it attests: that the host key was generated in a TPM
-// and can't leave it, by the word of an attestation key that says it is in the TPM the
-// endorsement key's certificate is for.
+// Verify checks a request and returns what it attests: that the host
+// key was generated in a TPM and can't leave it, by the word of an
+// attestation key that says it is in the TPM the endorsement key's
+// certificate is for.
 //
-// That last part is only the request's word. Nothing here shows that the attestation key is in
-// that TPM, or in any. What does is that the certificate is given out only as Wrap makes it,
-// which a TPM opens only if it holds both keys.
+// That last part is only the request's word. Nothing here shows that
+// the attestation key is in that TPM, or in any. What does is that the
+// certificate is given out only as Wrap makes it, which a TPM opens
+// only if it holds both keys.
 func Verify(request *Request, options Options) (*Facts, error) {
 	facts := &Facts{}
 
@@ -170,7 +179,8 @@ func Verify(request *Request, options Options) (*Facts, error) {
 	}
 	facts.PublicKey, facts.Comment = key, comment
 
-	// The endorsement key's certificate, which the TPM's maker vouches for.
+	// The endorsement key's certificate, which the TPM's maker
+	// vouches for.
 	certificates, err := ParseCertificates(request.Endorsement)
 	if err != nil {
 		return nil, fmt.Errorf("the endorsement key's certificate can't be read: %v", err)
@@ -209,7 +219,8 @@ func Verify(request *Request, options Options) (*Facts, error) {
 		return nil, err
 	}
 
-	// The attestation key: one that only signs what its TPM made, and can't leave the TPM.
+	// The attestation key: one that only signs what its TPM made,
+	// and can't leave the TPM.
 	attestation, err := publicArea(request.Attestation, "attestation key's public area")
 	if err != nil {
 		return nil, err
@@ -258,7 +269,8 @@ func Verify(request *Request, options Options) (*Facts, error) {
 		return nil, err
 	}
 
-	// What it certifies: the host key, by name, for this public key file.
+	// What it certifies: the host key, by name, for this public key
+	// file.
 	attest, err := tpm2.Unmarshal[tpm2.TPMSAttest](attestBytes)
 	if err != nil {
 		return nil, fmt.Errorf("the certification can't be read: %v", err)
@@ -290,7 +302,8 @@ func Verify(request *Request, options Options) (*Facts, error) {
 	facts.Clock, facts.ResetCount, facts.RestartCount = attest.ClockInfo.Clock, attest.ClockInfo.ResetCount, attest.ClockInfo.RestartCount
 	facts.FirmwareVersion = attest.FirmwareVersion
 
-	// The host key: generated in the TPM, unable to leave it, and the key in the public key file.
+	// The host key: generated in the TPM, unable to leave it, and
+	// the key in the public key file.
 	attributes = hostKey.ObjectAttributes
 	switch {
 	case !attributes.FixedTPM || !attributes.FixedParent:
@@ -310,8 +323,9 @@ func Verify(request *Request, options Options) (*Facts, error) {
 	return facts, nil
 }
 
-// verifySignature checks an attestation key's signature. cayk host makes its attestation key
-// ECDSA on P-256 with SHA-256, so that is all that is taken.
+// verifySignature checks an attestation key's signature. cayk host
+// makes its attestation key ECDSA on P-256 with SHA-256, so that is all
+// that is taken.
 func verifySignature(attestation *tpm2.TPMTPublic, signed []byte, signature *tpm2.TPMTSignature) error {
 	key, err := tpm2.Pub(*attestation)
 	if err != nil {
@@ -337,10 +351,12 @@ func verifySignature(attestation *tpm2.TPMTPublic, signed []byte, signature *tpm
 	return nil
 }
 
-// Wrap makes the reply to a verified request: the certificate, encrypted with a new key, and
-// that key as a credential for the request's endorsement key and attestation key. A TPM gives
-// the key up only if it holds that endorsement key and an attestation key of that name, so a
-// certificate for a request that lied about either is never read.
+// Wrap makes the reply to a verified request: the certificate,
+// encrypted with a new key, and that key as a credential for the
+// request's endorsement key and attestation key. A TPM gives the key up
+// only if it holds that endorsement key and an attestation key of that
+// name, so a certificate for a request that lied about either is never
+// read.
 func Wrap(request *Request, facts *Facts, certificate []byte, random io.Reader) (*Reply, error) {
 	encapsulation, err := tpm2.ImportEncapsulationKey(facts.endorsementKey)
 	if err != nil {
@@ -361,7 +377,8 @@ func Wrap(request *Request, facts *Facts, certificate []byte, random io.Reader) 
 	return &Reply{Name: request.Name, Credential: joinCredential(idObject, secret), Certificate: sealed}, nil
 }
 
-// SameKey says whether a certificate's key is the key in a TPM's public area.
+// SameKey says whether a certificate's key is the key in a TPM's public
+// area.
 func SameKey(certificate *x509.Certificate, public *tpm2.TPMTPublic) bool {
 	key, err := tpm2.Pub(*public)
 	if err != nil {

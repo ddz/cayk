@@ -13,9 +13,10 @@ import (
 	"github.com/ddz/cayk/internal/hostrequest"
 )
 
-// cayk host keeps nothing between a request and its reply. The endorsement key and the
-// attestation key are both primary keys, which a TPM makes the same from the same template for
-// as long as its endorsement seed lasts, so each run makes them again.
+// cayk host keeps nothing between a request and its reply. The
+// endorsement key and the attestation key are both primary keys, which
+// a TPM makes the same from the same template for as long as its
+// endorsement seed lasts, so each run makes them again.
 
 // A key is one that is loaded in the TPM.
 type key struct {
@@ -28,8 +29,8 @@ func (key *key) flush(tpm transport.TPM) {
 	tpm2.FlushContext{FlushHandle: key.handle}.Execute(tpm)
 }
 
-// An endorsementKind is one of the two endorsement keys the TCG gives a template for, and where
-// a TPM keeps the certificate for it.
+// An endorsementKind is one of the two endorsement keys the TCG gives a
+// template for, and where a TPM keeps the certificate for it.
 type endorsementKind struct {
 	name, description string
 	template          tpm2.TPMTPublic
@@ -41,14 +42,16 @@ var (
 	rsaEndorsement = &endorsementKind{"rsa", "RSA 2048", tpm2.RSAEKTemplate, 0x01c00002}
 )
 
-// Where a TPM keeps the certificates of the authorities that issued its endorsement key's.
+// Where a TPM keeps the certificates of the authorities that issued its
+// endorsement key's.
 const (
 	firstChainIndex tpm2.TPMHandle = 0x01c00100
 	lastChainIndex  tpm2.TPMHandle = 0x01c001ff
 )
 
-// The attestation key: ECDSA on P-256, restricted, so that it signs only what its TPM made. It
-// is made in the endorsement hierarchy, beside the endorsement key, whose word it stands in for.
+// The attestation key: ECDSA on P-256, restricted, so that it signs
+// only what its TPM made. It is made in the endorsement hierarchy,
+// beside the endorsement key, whose word it stands in for.
 var attestationTemplate = tpm2.TPMTPublic{
 	Type:    tpm2.TPMAlgECC,
 	NameAlg: tpm2.TPMAlgSHA256,
@@ -74,8 +77,9 @@ var attestationTemplate = tpm2.TPMTPublic{
 	}),
 }
 
-// endorsementPrimary makes a primary key in the endorsement hierarchy, whose authorization is
-// taken to be empty, as it is unless the host's owner set one.
+// endorsementPrimary makes a primary key in the endorsement hierarchy,
+// whose authorization is taken to be empty, as it is unless the host's
+// owner set one.
 func endorsementPrimary(tpm transport.TPM, template tpm2.TPMTPublic) (*key, error) {
 	created, err := tpm2.CreatePrimary{
 		PrimaryHandle: tpm2.AuthHandle{Handle: tpm2.TPMRHEndorsement, Auth: tpm2.PasswordAuth(nil)},
@@ -120,8 +124,9 @@ func defined(tpm transport.TPM, index tpm2.TPMHandle) (bool, error) {
 	}
 }
 
-// chooseEndorsement gives the endorsement key to use: the one named, or else the one the TPM
-// holds a certificate for, ECC before RSA, since a TPM makes that one sooner.
+// chooseEndorsement gives the endorsement key to use: the one named, or
+// else the one the TPM holds a certificate for, ECC before RSA, since a
+// TPM makes that one sooner.
 func chooseEndorsement(tpm transport.TPM, named string) (*endorsementKind, error) {
 	switch named {
 	case eccEndorsement.name:
@@ -144,7 +149,8 @@ func chooseEndorsement(tpm transport.TPM, named string) (*endorsementKind, error
 	return nil, errors.New("the TPM holds no certificate for an endorsement key, so --ek must say which key to use")
 }
 
-// The most that is read from an NV index at a time, which every TPM allows.
+// The most that is read from an NV index at a time, which every TPM
+// allows.
 const nvChunk = 512
 
 func readNV(tpm transport.TPM, index tpm2.TPMHandle) ([]byte, error) {
@@ -176,8 +182,8 @@ func readNV(tpm transport.TPM, index tpm2.TPMHandle) ([]byte, error) {
 	return contents, nil
 }
 
-// firstCertificate reads the certificate an NV index starts with. An index is often larger than
-// its certificate, and padded.
+// firstCertificate reads the certificate an NV index starts with. An
+// index is often larger than its certificate, and padded.
 func firstCertificate(contents []byte) (*x509.Certificate, error) {
 	var der asn1.RawValue
 	if _, err := asn1.Unmarshal(contents, &der); err != nil {
@@ -186,8 +192,9 @@ func firstCertificate(contents []byte) (*x509.Certificate, error) {
 	return x509.ParseCertificate(der.FullBytes)
 }
 
-// endorsementCertificates reads the certificate the TPM holds for an endorsement key, and then
-// those it holds of the authorities that issued it, which few TPMs do.
+// endorsementCertificates reads the certificate the TPM holds for an
+// endorsement key, and then those it holds of the authorities that
+// issued it, which few TPMs do.
 func endorsementCertificates(tpm transport.TPM, kind *endorsementKind) ([]*x509.Certificate, error) {
 	contents, err := readNV(tpm, kind.certificate)
 	if errors.Is(err, tpm2.TPMRCHandle) {
@@ -218,7 +225,8 @@ func endorsementCertificates(tpm transport.TPM, kind *endorsementKind) ([]*x509.
 		if index < firstChainIndex || index > lastChainIndex {
 			continue
 		}
-		// The chain is a help to the authority, which may hold these already.
+		// The chain is a help to the authority, which may hold
+		// these already.
 		contents, err := readNV(tpm, index)
 		if err != nil {
 			continue
@@ -238,7 +246,8 @@ func endorsementCertificates(tpm transport.TPM, kind *endorsementKind) ([]*x509.
 	return certificates, nil
 }
 
-// loadHostKey loads the host key under its parent, the primary key of its tpm2-pkcs11 token.
+// loadHostKey loads the host key under its parent, the primary key of
+// its tpm2-pkcs11 token.
 func loadHostKey(tpm transport.TPM, exported *exportedKey) (*key, error) {
 	parent, err := tpm2.ReadPublic{ObjectHandle: exported.parent}.Execute(tpm)
 	if err != nil {
@@ -270,7 +279,8 @@ func loadHostKey(tpm transport.TPM, exported *exportedKey) (*key, error) {
 	return &key{handle: loaded.ObjectHandle, name: loaded.Name, public: public}, nil
 }
 
-// marshalPublic gives a key's public area as a TPM2B_PUBLIC, which is how tpm2-tools keeps one.
+// marshalPublic gives a key's public area as a TPM2B_PUBLIC, which is
+// how tpm2-tools keeps one.
 func marshalPublic(key *key) []byte {
 	return tpm2.Marshal(tpm2.New2B(*key.public))
 }
@@ -283,8 +293,9 @@ func unwrap2B(file []byte) ([]byte, error) {
 	return file[2:], nil
 }
 
-// certify has the attestation key certify the host key, which takes the host key's own
-// authorization, and returns the request's certification.
+// certify has the attestation key certify the host key, which takes the
+// host key's own authorization, and returns the request's
+// certification.
 func certify(tpm transport.TPM, hostKey *key, auth []byte, attestation *key, qualifying []byte) ([]byte, error) {
 	certified, err := tpm2.Certify{
 		ObjectHandle:   tpm2.AuthHandle{Handle: hostKey.handle, Name: hostKey.name, Auth: tpm2.PasswordAuth(auth)},
@@ -298,11 +309,12 @@ func certify(tpm transport.TPM, hostKey *key, auth []byte, attestation *key, qua
 	return hostrequest.JoinCertification(certified.CertifyInfo.Bytes(), certified.Signature), nil
 }
 
-// activate has the TPM give up the key in a credential, which it does only if the credential
-// was made for this endorsement key and names this attestation key.
+// activate has the TPM give up the key in a credential, which it does
+// only if the credential was made for this endorsement key and names
+// this attestation key.
 func activate(tpm transport.TPM, endorsement, attestation *key, idObject, secret []byte) ([]byte, error) {
-	// The endorsement key is used by policy: that the endorsement hierarchy's authorization
-	// is known.
+	// The endorsement key is used by policy: that the endorsement
+	// hierarchy's authorization is known.
 	policy := tpm2.Policy(tpm2.TPMAlgSHA256, 16, func(tpm transport.TPM, session tpm2.TPMISHPolicy, nonce tpm2.TPM2BNonce) error {
 		_, err := tpm2.PolicySecret{
 			AuthHandle:    tpm2.AuthHandle{Handle: tpm2.TPMRHEndorsement, Auth: tpm2.PasswordAuth(nil)},

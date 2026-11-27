@@ -1,9 +1,10 @@
-// Command cayk is Cayk's command line: the certificate authority, and the host's side of asking
-// it for a host certificate.
+// Command cayk is Cayk's command line: the certificate authority, and
+// the host's side of asking it for a host certificate.
 //
-// cayk ca verifies certificate requests and signs SSH certificates for them with a key on a
-// YubiKey. cayk host asks for a host certificate for a host key in a TPM. Each is a package in
-// internal, and docs describes what passes between them.
+// cayk ca verifies certificate requests and signs SSH certificates for
+// them with a key on a YubiKey. cayk host asks for a host certificate
+// for a host key in a TPM. Each is a package in internal, and docs
+// describes what passes between them.
 package main
 
 import (

@@ -1,8 +1,10 @@
-// Package request reads and verifies a Cayk user certificate request, offline.
+// Package request reads and verifies a Cayk user certificate request,
+// offline.
 //
-// A request is the three files Save Request… puts in a zip archive: an SSH public key, the
-// YubiKey's attestation of it, and an App Attest assertion over that attestation. The format and
-// the checks made here are described in docs/user-certificate-request.md.
+// A request is the three files Save Request… puts in a zip archive: an
+// SSH public key, the YubiKey's attestation of it, and an App Attest
+// assertion over that attestation. The format and the checks made here
+// are described in docs/user-certificate-request.md.
 package request
 
 import (
@@ -31,11 +33,13 @@ import (
 	"github.com/ddz/cayk/certs"
 )
 
-// DefaultAppID is the App ID of caykd as this repository builds it: the team identifier, then
-// the bundle identifier. A build under another team has another, and is not this Cayk.
+// DefaultAppID is the App ID of caykd as this repository builds it: the
+// team identifier, then the bundle identifier. A build under another
+// team has another, and is not this Cayk.
 const DefaultAppID = "TBB7ALYZ7D.org.theta44.cayk.daemon"
 
-// What every Cayk App Attest key's attestation is bound to. See AppAttestation in CaykXPC.
+// What every Cayk App Attest key's attestation is bound to. See
+// AppAttestation in CaykXPC.
 const keyAttestationClientData = "cayk-appattest-key-v1"
 
 const (
@@ -43,7 +47,8 @@ const (
 	appleNonceExtension = "1.2.840.113635.100.8.2"
 )
 
-// No file of a request comes near this, so a larger one is not a request.
+// No file of a request comes near this, so a larger one is not a
+// request.
 const maxFileSize = 1 << 20
 
 var (
@@ -53,14 +58,16 @@ var (
 
 // Files are a request's three files, as they were read.
 type Files struct {
-	// Name is the public key file's name without ".pub", as in "yubikey-12345678-9A".
+	// Name is the public key file's name without ".pub", as in
+	// "yubikey-12345678-9A".
 	Name        string
 	PublicKey   []byte
 	Attestation []byte
 	AppAttest   []byte
 }
 
-// Read reads a request from a zip archive or from a folder holding its three files.
+// Read reads a request from a zip archive or from a folder holding its
+// three files.
 func Read(location string) (*Files, error) {
 	info, err := os.Stat(location)
 	if err != nil {
@@ -161,22 +168,27 @@ func readLimited(file io.Reader, name string) ([]byte, error) {
 	return contents, nil
 }
 
-// Options say what a request must chain to and which Cayk may have made it.
+// Options say what a request must chain to and which Cayk may have made
+// it.
 type Options struct {
 	// AppID is the App ID of the caykd to accept.
 	AppID string
-	// AllowDevelopment accepts an App Attest key from Apple's development environment.
+	// AllowDevelopment accepts an App Attest key from Apple's
+	// development environment.
 	AllowDevelopment bool
-	// YubicoAuthorities sign the certificate from a YubiKey's slot F9.
+	// YubicoAuthorities sign the certificate from a YubiKey's slot
+	// F9.
 	YubicoAuthorities []*x509.Certificate
-	// AppleRoot is the root of the App Attest key's certificate chain.
+	// AppleRoot is the root of the App Attest key's certificate
+	// chain.
 	AppleRoot *x509.Certificate
 	// Now is when the request is verified.
 	Now time.Time
 }
 
-// DefaultOptions accept caykd as this repository builds it, in Apple's production environment,
-// with the Yubico and Apple authorities pinned in the certs folder.
+// DefaultOptions accept caykd as this repository builds it, in Apple's
+// production environment, with the Yubico and Apple authorities pinned
+// in the certs folder.
 func DefaultOptions() Options {
 	var authorities []*x509.Certificate
 	for _, pem := range certs.YubicoPIVAuthorities() {
@@ -199,8 +211,8 @@ func pinned(pem []byte) *x509.Certificate {
 	return certificates[0]
 }
 
-// ParseCertificates reads every certificate in a PEM file, which must hold at least one and
-// nothing else.
+// ParseCertificates reads every certificate in a PEM file, which must
+// hold at least one and nothing else.
 func ParseCertificates(data []byte) ([]*x509.Certificate, error) {
 	var certificates []*x509.Certificate
 	for {
@@ -231,7 +243,8 @@ func ParseCertificates(data []byte) ([]*x509.Certificate, error) {
 type Facts struct {
 	// Name is the request's name, as in "yubikey-12345678-9A".
 	Name string
-	// PublicKey is the key to certify, and Comment the comment Cayk keeps for it.
+	// PublicKey is the key to certify, and Comment the comment Cayk
+	// keeps for it.
 	PublicKey ssh.PublicKey
 	Comment   string
 
@@ -239,22 +252,25 @@ type Facts struct {
 	Authority     string
 	YubiKeySerial uint64
 	Firmware      string
-	// Slot is the subject of the attestation certificate, which names the slot.
+	// Slot is the subject of the attestation certificate, which
+	// names the slot.
 	Slot        string
 	PINPolicy   string
 	TouchPolicy string
-	// AttestationSerial is the attestation certificate's serial number, in upper-case hex. A
-	// YubiKey gives every attestation a new one: recording it refuses a replay.
+	// AttestationSerial is the attestation certificate's serial
+	// number, in upper-case hex. A YubiKey gives every attestation
+	// a new one: recording it refuses a replay.
 	AttestationSerial string
 
 	AppID       string
 	Environment string
 	// KeyID is the App Attest key's identifier, in base64.
 	KeyID string
-	// Counter is the count of assertions this Mac's key has made, which orders its requests.
+	// Counter is the count of assertions this Mac's key has made,
+	// which orders its requests.
 	Counter uint32
-	// The lifetime of Apple's certificate for the App Attest key, which is checked as of its
-	// first day.
+	// The lifetime of Apple's certificate for the App Attest key,
+	// which is checked as of its first day.
 	KeyCertificateNotBefore time.Time
 	KeyCertificateNotAfter  time.Time
 	KeyCertificateExpired   bool
@@ -305,7 +321,8 @@ func isValidAt(certificate *x509.Certificate, moment time.Time) bool {
 	return !moment.Before(certificate.NotBefore) && !moment.After(certificate.NotAfter)
 }
 
-// Whether issuer is named as the issuer of certificate and its key signed it.
+// Whether issuer is named as the issuer of certificate and its key
+// signed it.
 func isIssuedBy(certificate, issuer *x509.Certificate) bool {
 	return bytes.Equal(certificate.RawIssuer, issuer.RawSubject) &&
 		issuer.CheckSignature(certificate.SignatureAlgorithm, certificate.RawTBSCertificate, certificate.Signature) == nil
@@ -402,7 +419,8 @@ func policyName(names map[byte]string, value byte) string {
 	return fmt.Sprintf("unknown (%d)", value)
 }
 
-// The App Attest file. Its fields are named after the parameters of DCAppAttestService.
+// The App Attest file. Its fields are named after the parameters of
+// DCAppAttestService.
 type appAttestFile struct {
 	KeyID             *string `json:"keyId"`
 	AttestationObject *string `json:"attestationObject"`
@@ -430,7 +448,8 @@ func digest(parts ...[]byte) []byte {
 	return hash.Sum(nil)
 }
 
-// Apple's attestation of Cayk's key, and that key's assertion over the YubiKey's attestation.
+// Apple's attestation of Cayk's key, and that key's assertion over the
+// YubiKey's attestation.
 func verifyAppAttest(files *Files, options Options, facts *Facts) error {
 	var file appAttestFile
 	if err := json.Unmarshal(files.AppAttest, &file); err != nil {
@@ -457,7 +476,8 @@ func verifyAppAttest(files *Files, options Options, facts *Facts) error {
 	}
 	appIDHash := digest([]byte(options.AppID))
 
-	// The key's attestation, as Apple's "Validating apps that connect to your server" has it.
+	// The key's attestation, as Apple's "Validating apps that
+	// connect to your server" has it.
 	if attestation.Format != "apple-appattest" {
 		return errors.New("the attestation object is not App Attest's")
 	}
@@ -484,8 +504,9 @@ func verifyAppAttest(files *Files, options Options, facts *Facts) error {
 	if !isValidAt(intermediate, options.Now) {
 		return errors.New("Apple's App Attest intermediate certificate is not valid now")
 	}
-	// The key's certificate lasts three days, and a request may be verified long after the key
-	// was attested, so it is checked as of its own first day.
+	// The key's certificate lasts three days, and a request may be
+	// verified long after the key was attested, so it is checked as
+	// of its own first day.
 	if !isValidAt(intermediate, credential.NotBefore) {
 		return errors.New("the App Attest key was certified outside its issuer's lifetime")
 	}
@@ -538,7 +559,8 @@ func verifyAppAttest(files *Files, options Options, facts *Facts) error {
 	}
 	facts.AppID, facts.KeyID = options.AppID, *file.KeyID
 
-	// The assertion over the YubiKey's attestation, byte for byte as the file holds it.
+	// The assertion over the YubiKey's attestation, byte for byte
+	// as the file holds it.
 	signed := digest(assertion.AuthenticatorData, digest(files.Attestation))
 	if !ecdsa.VerifyASN1(publicKey, digest(signed), assertion.Signature) {
 		return errors.New("the assertion is not the App Attest key's signature over this attestation file")

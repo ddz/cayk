@@ -21,7 +21,8 @@ import (
 	"github.com/ddz/cayk/internal/ca/requesttest"
 )
 
-// A run of the command with a key in memory standing in for the YubiKey's.
+// A run of the command with a key in memory standing in for the
+// YubiKey's.
 type run struct {
 	out, err bytes.Buffer
 	// opened counts how often the authority's key was asked for.
@@ -63,13 +64,15 @@ func authorityKey(t *testing.T) crypto.Signer {
 	return key
 }
 
-// The arguments that sign the request in folder for alice, trusting its made-up authorities.
+// The arguments that sign the request in folder for alice, trusting its
+// made-up authorities.
 func signArguments(folder, archive string, more ...string) []string {
 	arguments := append(trusting(folder), "-I", "alice@example.com", "-n", "alice,admin")
 	return append(append(arguments, more...), archive)
 }
 
-// cayk ca sign with its own options for a made-up request in folder, and nothing for ssh-keygen yet.
+// cayk ca sign with its own options for a made-up request in folder,
+// and nothing for ssh-keygen yet.
 func trusting(folder string) []string {
 	return []string{
 		"sign",
@@ -153,11 +156,13 @@ func TestSignHasSSHKeygenSignWithTheAuthoritysKey(t *testing.T) {
 			if _, pty := certificate.Extensions["permit-pty"]; pty {
 				t.Errorf("the extensions are %v", certificate.Extensions)
 			}
-			// An RSA authority signs with SHA-2, which sshd accepts, not with SHA-1.
+			// An RSA authority signs with SHA-2, which sshd
+			// accepts, not with SHA-1.
 			if name == "RSA" && certificate.Signature.Format != ssh.KeyAlgoRSASHA512 {
 				t.Errorf("the RSA authority signed with %s", certificate.Signature.Format)
 			}
-			// ssh-keygen speaks of the certificate, not of the folder ca worked in.
+			// ssh-keygen speaks of the certificate, not of
+			// the folder ca worked in.
 			if !strings.Contains(run.err.String(), "Signed user key yubikey-12345678-9A-cert.pub") {
 				t.Errorf("ssh-keygen said: %s", run.err.String())
 			}
@@ -165,7 +170,8 @@ func TestSignHasSSHKeygenSignWithTheAuthoritysKey(t *testing.T) {
 	}
 }
 
-// ca adds nothing to what ssh-keygen was asked for but the serial number: no principals, no end.
+// ca adds nothing to what ssh-keygen was asked for but the serial
+// number: no principals, no end.
 func TestSignLeavesTheCertificateToSSHKeygen(t *testing.T) {
 	needsKeygen(t)
 	folder := t.TempDir()
@@ -186,7 +192,8 @@ func TestSignLeavesTheCertificateToSSHKeygen(t *testing.T) {
 	}
 }
 
-// The ledger says which serial numbers were given out, so the next is one more than its greatest.
+// The ledger says which serial numbers were given out, so the next is
+// one more than its greatest.
 func TestCertificatesAreNumberedInTheOrderTheyAreSigned(t *testing.T) {
 	needsKeygen(t)
 	key, ledger := authorityKey(t), filepath.Join(t.TempDir(), "ca-ledger.jsonl")
@@ -205,7 +212,8 @@ func TestCertificatesAreNumberedInTheOrderTheyAreSigned(t *testing.T) {
 		t.Errorf("the serial numbers are %d, %d and %d", first, second, third)
 	}
 
-	// A ledger that was added to by hand, out of order, is still counted from its greatest.
+	// A ledger that was added to by hand, out of order, is still
+	// counted from its greatest.
 	file, err := os.OpenFile(ledger, os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -310,7 +318,8 @@ func TestARefusedRequestIsNotSigned(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(folder, "ca-ledger.jsonl")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("a ledger was written")
 	}
-	// The same request is signed once development keys are allowed, with one dash as with two.
+	// The same request is signed once development keys are allowed,
+	// with one dash as with two.
 	if allowed := command(t, authorityKey(t), signArguments(folder, archive, "-allow-development")...); allowed.status != 0 {
 		t.Errorf("allowed: %s", allowed.err.String())
 	}
@@ -390,7 +399,8 @@ func TestPublicKeyPrintsTheAuthoritysKey(t *testing.T) {
 	}
 }
 
-// Holding the YubiKey is what keeps two runs from one ledger, so each YubiKey has its own.
+// Holding the YubiKey is what keeps two runs from one ledger, so each
+// YubiKey has its own.
 func TestSignKeepsTheLedgerOfTheAuthoritysYubiKey(t *testing.T) {
 	needsKeygen(t)
 	folder, data := t.TempDir(), t.TempDir()

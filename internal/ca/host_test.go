@@ -15,7 +15,8 @@ import (
 
 const hostName = "web1.example.com"
 
-// The arguments that sign the host request in folder as web1's, trusting its made-up maker.
+// The arguments that sign the host request in folder as web1's,
+// trusting its made-up maker.
 func hostSignArguments(folder, archive string, more ...string) []string {
 	arguments := []string{
 		"sign", "--tpm-ca", filepath.Join(folder, "tpm-maker.pem"), "--ledger", filepath.Join(folder, "ca-ledger.jsonl"),
@@ -101,7 +102,8 @@ func TestSignWrapsAHostsCertificateForItsTPM(t *testing.T) {
 	}
 }
 
-// A host sends its request again for a new certificate, which a YubiKey's request can't be.
+// A host sends its request again for a new certificate, which a
+// YubiKey's request can't be.
 func TestAHostsRequestIsSignedAgain(t *testing.T) {
 	needsKeygen(t)
 	folder := t.TempDir()

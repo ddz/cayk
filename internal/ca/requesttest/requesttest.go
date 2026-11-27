@@ -1,5 +1,5 @@
-// Package requesttest makes certificate requests for tests, with authorities of its own standing
-// in for Yubico and Apple.
+// Package requesttest makes certificate requests for tests, with
+// authorities of its own standing in for Yubico and Apple.
 package requesttest
 
 import (
@@ -28,19 +28,23 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// AppID is the App ID a request is made for unless a Spec names another.
+// AppID is the App ID a request is made for unless a Spec names
+// another.
 const AppID = "TBB7ALYZ7D.org.theta44.cayk.daemon"
 
 // Spec says how a made-up request differs from the usual one.
 type Spec struct {
 	// AppID is the App ID of the Cayk that made the request.
 	AppID string
-	// Development makes the App Attest key one from Apple's development environment.
+	// Development makes the App Attest key one from Apple's
+	// development environment.
 	Development bool
-	// Key is the key in the YubiKey's slot. A P-256 key is made when it is nil.
+	// Key is the key in the YubiKey's slot. A P-256 key is made
+	// when it is nil.
 	Key crypto.Signer
-	// KeyCertificateExpired dates Apple's certificate for the App Attest key from ten days ago
-	// for three days, as a request's is once it is a few days old.
+	// KeyCertificateExpired dates Apple's certificate for the App
+	// Attest key from ten days ago for three days, as a request's
+	// is once it is a few days old.
 	KeyCertificateExpired bool
 }
 
@@ -122,8 +126,8 @@ func must[Value any](t testing.TB) func(Value, error) Value {
 	}
 }
 
-// Make makes a request for slot 9A of YubiKey 12345678, on firmware 5.7.1, with a PIN policy of
-// once and a touch policy of cached.
+// Make makes a request for slot 9A of YubiKey 12345678, on firmware
+// 5.7.1, with a PIN policy of once and a touch policy of cached.
 func Make(t testing.TB, spec Spec) *Request {
 	t.Helper()
 	if spec.AppID == "" {
@@ -134,7 +138,8 @@ func Make(t testing.TB, spec Spec) *Request {
 	}
 	request := &Request{Name: "yubikey-12345678-9A", appID: spec.AppID}
 
-	// Yubico's side: an authority, the certificate in slot F9, and the slot's attestation.
+	// Yubico's side: an authority, the certificate in slot F9, and
+	// the slot's attestation.
 	yubico := must[*rsa.PrivateKey](t)(rsa.GenerateKey(rand.Reader, 2048))
 	f9 := must[*rsa.PrivateKey](t)(rsa.GenerateKey(rand.Reader, 2048))
 	yubicoExtensions := asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 41482, 3}
@@ -150,7 +155,8 @@ func Make(t testing.TB, spec Spec) *Request {
 	line := ssh.MarshalAuthorizedKey(key)
 	request.PublicKey = append(line[:len(line)-1], " Authentication 9A (YubiKey 12345678)\n"...)
 
-	// Apple's side: a root, an intermediate, and the App Attest key's certificate.
+	// Apple's side: a root, an intermediate, and the App Attest
+	// key's certificate.
 	root := must[*ecdsa.PrivateKey](t)(ecdsa.GenerateKey(elliptic.P384(), rand.Reader))
 	intermediate := must[*ecdsa.PrivateKey](t)(ecdsa.GenerateKey(elliptic.P384(), rand.Reader))
 	request.AppAttestKey = must[*ecdsa.PrivateKey](t)(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
@@ -191,8 +197,8 @@ func Make(t testing.TB, spec Spec) *Request {
 	return request
 }
 
-// Assert makes the App Attest file again, with an assertion over the attestation file as it is
-// now and the given counter.
+// Assert makes the App Attest file again, with an assertion over the
+// attestation file as it is now and the given counter.
 func (request *Request) Assert(t testing.TB, counter uint32) {
 	t.Helper()
 	authenticatorData := append(digest([]byte(request.appID)), 0)
@@ -211,8 +217,9 @@ func (request *Request) Assert(t testing.TB, counter uint32) {
 	request.AppAttest = append(file, '\n')
 }
 
-// Write saves the request as a zip archive in folder, with the made-up authorities beside it as
-// yubico-ca.pem and apple-root.pem, and returns the archive's path.
+// Write saves the request as a zip archive in folder, with the made-up
+// authorities beside it as yubico-ca.pem and apple-root.pem, and
+// returns the archive's path.
 func (request *Request) Write(t testing.TB, folder string) string {
 	t.Helper()
 	archive := filepath.Join(folder, request.Name+".zip")

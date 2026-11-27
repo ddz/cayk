@@ -27,9 +27,10 @@ import (
 	"github.com/ddz/cayk/internal/hostrequest"
 )
 
-// The tests run cayk host against a simulated TPM, with a made-up maker that certifies its
-// endorsement key, a made-up tpm2_ptool that exports a key made beside it, and the authority's
-// half of the exchange from hostrequest.
+// The tests run cayk host against a simulated TPM, with a made-up maker
+// that certifies its endorsement key, a made-up tpm2_ptool that exports
+// a key made beside it, and the authority's half of the exchange from
+// hostrequest.
 
 const (
 	testParent   tpm2.TPMHandle = 0x81000001
@@ -37,21 +38,24 @@ const (
 	testHostName                = "web1.example.com"
 )
 
-// A host is a simulated TPM with a host key under a persistent primary key, as a tpm2-pkcs11
-// token has it, and everything about it that cayk host is told or finds.
+// A host is a simulated TPM with a host key under a persistent primary
+// key, as a tpm2-pkcs11 token has it, and everything about it that cayk
+// host is told or finds.
 type host struct {
 	t        *testing.T
 	tpm      transport.TPMCloser
 	folder   string
 	maker    *x509.Certificate
 	makerKey *ecdsa.PrivateKey
-	// hostKey is the host key as SSH has it, and publicKeyFile where it is for sshd.
+	// hostKey is the host key as SSH has it, and publicKeyFile
+	// where it is for sshd.
 	hostKey       ssh.PublicKey
 	publicKeyFile string
 	out, err      bytes.Buffer
 }
 
-// kept is a TPM that stays open when cayk host closes it, as a real one does between runs.
+// kept is a TPM that stays open when cayk host closes it, as a real one
+// does between runs.
 type kept struct{ transport.TPM }
 
 func (kept) Close() error { return nil }
@@ -97,7 +101,8 @@ func newHost(t *testing.T) *host {
 	_, err = tpm2.FlushContext{FlushHandle: primary.ObjectHandle}.Execute(tpm)
 	check(t, err)
 
-	// The host key, as tpm2-pkcs11 makes one: it signs, and has an authorization of its own.
+	// The host key, as tpm2-pkcs11 makes one: it signs, and has an
+	// authorization of its own.
 	created, err := tpm2.Create{
 		ParentHandle: tpm2.AuthHandle{Handle: testParent, Name: primary.Name, Auth: tpm2.PasswordAuth(nil)},
 		InSensitive: tpm2.TPM2BSensitiveCreate{Sensitive: &tpm2.TPMSSensitiveCreate{
@@ -121,8 +126,8 @@ func newHost(t *testing.T) *host {
 	return host
 }
 
-// hostKeyTemplate is a P-256 key that signs. One that is not fixed to its TPM could be taken out
-// of it.
+// hostKeyTemplate is a P-256 key that signs. One that is not fixed to
+// its TPM could be taken out of it.
 func hostKeyTemplate(fixed bool) tpm2.TPMTPublic {
 	return tpm2.TPMTPublic{
 		Type:    tpm2.TPMAlgECC,
@@ -139,8 +144,9 @@ func hostKeyTemplate(fixed bool) tpm2.TPMTPublic {
 	}
 }
 
-// ptool puts a tpm2_ptool on the path that exports the given files and prints the given
-// authorization, and keeps its arguments in the file "arguments".
+// ptool puts a tpm2_ptool on the path that exports the given files and
+// prints the given authorization, and keeps its arguments in the file
+// "arguments".
 func (host *host) ptool(public, private, reference []byte, auth string) {
 	host.t.Helper()
 	tools := filepath.Join(host.folder, "tools")
@@ -176,8 +182,8 @@ func (host *host) ptoolArguments() []string {
 	return strings.Split(strings.TrimSpace(string(contents)), "\n")
 }
 
-// certifyEndorsement has the maker certify the TPM's endorsement key of a kind, and returns the
-// certificate.
+// certifyEndorsement has the maker certify the TPM's endorsement key of
+// a kind, and returns the certificate.
 func (host *host) certifyEndorsement(kind *endorsementKind) *x509.Certificate {
 	host.t.Helper()
 	endorsement, err := endorsementKey(host.tpm, kind)
@@ -199,7 +205,8 @@ func (host *host) certifyEndorsement(kind *endorsementKind) *x509.Certificate {
 	return certificate
 }
 
-// store keeps a certificate in the TPM where its maker would, in an index larger than it.
+// store keeps a certificate in the TPM where its maker would, in an
+// index larger than it.
 func (host *host) store(index tpm2.TPMHandle, certificate *x509.Certificate) {
 	host.t.Helper()
 	public := tpm2.TPMSNVPublic{
@@ -266,8 +273,9 @@ func (host *host) request(extra ...string) string {
 	return location
 }
 
-// An authority is the certificate authority's half: it verifies a request against the maker,
-// signs a host certificate, and wraps it for the request's TPM.
+// An authority is the certificate authority's half: it verifies a
+// request against the maker, signs a host certificate, and wraps it for
+// the request's TPM.
 type authority struct {
 	t      *testing.T
 	signer ssh.Signer
@@ -302,8 +310,8 @@ func (authority *authority) certificate(key ssh.PublicKey, kind uint32) []byte {
 	return ssh.MarshalAuthorizedKey(certificate)
 }
 
-// reply verifies the request at a location, and saves the reply that wraps a certificate. It
-// returns where the reply is.
+// reply verifies the request at a location, and saves the reply that
+// wraps a certificate. It returns where the reply is.
 func (authority *authority) reply(location string, certificate []byte) string {
 	authority.t.Helper()
 	request, err := hostrequest.Read(location)
@@ -392,14 +400,16 @@ func TestRequestAndAccept(t *testing.T) {
 		}
 	}
 
-	// A second request is for the same keys, so the reply to the first still opens.
+	// A second request is for the same keys, so the reply to the
+	// first still opens.
 	host.request()
 	if status := host.run("accept", "--public-key", host.publicKeyFile, reply); status != 0 {
 		t.Errorf("accept of the same reply ended with %d: %s", status, host.err.String())
 	}
 }
 
-// A TPM that holds no certificate is given one from its maker, here for its RSA endorsement key.
+// A TPM that holds no certificate is given one from its maker, here for
+// its RSA endorsement key.
 func TestEndorsementCertificateFromFile(t *testing.T) {
 	host := newHost(t)
 	certificateFile := filepath.Join(host.folder, "ek.pem")
@@ -425,14 +435,15 @@ func TestEndorsementCertificateFromFile(t *testing.T) {
 	if status := host.run("accept", "--public-key", host.publicKeyFile, "--ek", "rsa", reply); status != 0 {
 		t.Fatalf("accept ended with %d: %s", status, host.err.String())
 	}
-	// The reply was made for the RSA key, which the ECC one does not open.
+	// The reply was made for the RSA key, which the ECC one does
+	// not open.
 	if status := host.run("accept", "--public-key", host.publicKeyFile, "--ek", "ecc", reply); status != 1 || !strings.Contains(host.err.String(), "was not made for this TPM") {
 		t.Errorf("accept with the other endorsement key ended with %d: %s", status, host.err.String())
 	}
 }
 
-// The certificate must be for the endorsement key the TPM makes, since that is the one a reply
-// is opened with.
+// The certificate must be for the endorsement key the TPM makes, since
+// that is the one a reply is opened with.
 func TestEndorsementCertificateForAnotherTPM(t *testing.T) {
 	host := newHost(t)
 	other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -447,8 +458,9 @@ func TestEndorsementCertificateForAnotherTPM(t *testing.T) {
 	}
 }
 
-// The property the reply rests on: a request whose attestation key is not in the TPM verifies,
-// since nothing in a request can show where that key is, but its reply is never opened.
+// The property the reply rests on: a request whose attestation key is
+// not in the TPM verifies, since nothing in a request can show where
+// that key is, but its reply is never opened.
 func TestForgedAttestationKey(t *testing.T) {
 	host := newHost(t)
 	host.store(eccEndorsement.certificate, host.certifyEndorsement(eccEndorsement))
@@ -456,7 +468,8 @@ func TestForgedAttestationKey(t *testing.T) {
 	request, err := hostrequest.Read(location)
 	check(t, err)
 
-	// A key in software, said to be a TPM's, certifies a key in software, said to be too.
+	// A key in software, said to be a TPM's, certifies a key in
+	// software, said to be too.
 	forger, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	check(t, err)
 	attestation := attestationTemplate
@@ -494,7 +507,8 @@ func eccPoint(key *ecdsa.PublicKey) tpm2.TPMUPublicID {
 	})
 }
 
-// forge makes a certification of a key as a TPM would, signed by a key that is in no TPM.
+// forge makes a certification of a key as a TPM would, signed by a key
+// that is in no TPM.
 func forge(t *testing.T, signer *ecdsa.PrivateKey, certified *tpm2.TPMTPublic, qualifying []byte) []byte {
 	t.Helper()
 	name, err := tpm2.ObjectName(certified)
@@ -600,8 +614,8 @@ func anotherMaker(t *testing.T) *x509.Certificate {
 	return certificate
 }
 
-// A host key that could be taken out of its TPM is certified by the TPM as what it is, and the
-// authority refuses it.
+// A host key that could be taken out of its TPM is certified by the TPM
+// as what it is, and the authority refuses it.
 func TestHostKeyThatCanLeave(t *testing.T) {
 	host := newHost(t)
 	host.store(eccEndorsement.certificate, host.certifyEndorsement(eccEndorsement))
@@ -643,7 +657,8 @@ func TestRequestFailures(t *testing.T) {
 		t.Errorf("request with a name that is a path ended with %d", status)
 	}
 
-	// The wrong authorization for the key, as a wrong PIN would give were the token to allow it.
+	// The wrong authorization for the key, as a wrong PIN would
+	// give were the token to allow it.
 	host.ptool(public, private, reference, "not the authorization")
 	if status := host.run("request", "--token", "ssh", "--key-label", "host"); status != 1 || !strings.Contains(host.err.String(), "did not certify the host key") {
 		t.Errorf("request with the wrong authorization ended with %d: %s", status, host.err.String())

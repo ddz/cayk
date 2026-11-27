@@ -14,7 +14,8 @@ import (
 	"github.com/ddz/cayk/internal/hostrequest"
 )
 
-// A host's name is part of the request's file names, so it is one that is safe there.
+// A host's name is part of the request's file names, so it is one that
+// is safe there.
 var hostName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
 func (program program) request(arguments []string) error {
@@ -51,7 +52,8 @@ func (program program) request(arguments []string) error {
 		*output = requestName + ".zip"
 	}
 
-	// A certificate that was given says which endorsement key it is for.
+	// A certificate that was given says which endorsement key it is
+	// for.
 	var given []*x509.Certificate
 	if *certificateFile != "" {
 		var err error
@@ -92,15 +94,17 @@ func (program program) request(arguments []string) error {
 			return err
 		}
 	}
-	// A TPM has room for few keys at once, so the endorsement key, which a request only names,
-	// is let go before the others are loaded.
+	// A TPM has room for few keys at once, so the endorsement key,
+	// which a request only names, is let go before the others are
+	// loaded.
 	endorsement, err := endorsementKey(tpm, kind)
 	if err != nil {
 		return err
 	}
 	endorsement.flush(tpm)
-	// The authority makes its reply for the key in the certificate, so that must be the key
-	// this TPM makes again when the reply comes.
+	// The authority makes its reply for the key in the certificate,
+	// so that must be the key this TPM makes again when the reply
+	// comes.
 	if !hostrequest.SameKey(certificates[0], endorsement.public) {
 		return fmt.Errorf("the endorsement key's certificate is for another key than the %s endorsement key this TPM makes from the standard template", kind.description)
 	}
@@ -124,7 +128,8 @@ func (program program) request(arguments []string) error {
 	if err != nil {
 		return fmt.Errorf("the host key is of a kind SSH can't use: %v", err)
 	}
-	// One line, as ssh-keygen writes it, with the host's name as its comment.
+	// One line, as ssh-keygen writes it, with the host's name as
+	// its comment.
 	publicKey := append(bytes.TrimSuffix(ssh.MarshalAuthorizedKey(sshKey), []byte("\n")), []byte(" "+*name+"\n")...)
 	certification, err := certify(tpm, hostKey, exported.auth, attestation, hostrequest.QualifyingData(publicKey))
 	if err != nil {
@@ -155,7 +160,8 @@ func (program program) request(arguments []string) error {
 	return nil
 }
 
-// readCertificates reads a file of certificates in PEM, or of one in DER.
+// readCertificates reads a file of certificates in PEM, or of one in
+// DER.
 func readCertificates(path string) ([]*x509.Certificate, error) {
 	contents, err := os.ReadFile(path)
 	if err != nil {

@@ -18,16 +18,19 @@ const authoritySlotName = "9C"
 // An authority is a key that signs certificates, and where it is kept.
 type authority struct {
 	signer ssh.Signer
-	// name says where the key is, as in "YubiKey 12345678, slot 9C".
+	// name says where the key is, as in "YubiKey 12345678, slot
+	// 9C".
 	name string
-	// yubiKey is the serial number of the YubiKey the key is on, which names its ledger.
+	// yubiKey is the serial number of the YubiKey the key is on,
+	// which names its ledger.
 	yubiKey uint32
 	// close lets go of the key.
 	close func()
 }
 
-// openYubiKey opens the connected YubiKey, or the one with the given serial number when it is
-// not 0, and returns it with its serial number. Only one program holds a YubiKey at a time.
+// openYubiKey opens the connected YubiKey, or the one with the given
+// serial number when it is not 0, and returns it with its serial
+// number. Only one program holds a YubiKey at a time.
 func openYubiKey(serial uint32) (*piv.YubiKey, uint32, error) {
 	readers, err := piv.Cards()
 	if err != nil {
@@ -40,7 +43,8 @@ func openYubiKey(serial uint32) (*piv.YubiKey, uint32, error) {
 		if !strings.Contains(strings.ToLower(reader), "yubikey") {
 			continue
 		}
-		// A YubiKey another program holds, as caykd holds the ones it knows, can't be opened.
+		// A YubiKey another program holds, as caykd holds the
+		// ones it knows, can't be opened.
 		key, err := piv.Open(reader)
 		if err != nil {
 			failure = fmt.Errorf("%s can't be opened: %v", reader, err)
@@ -75,17 +79,19 @@ func openYubiKey(serial uint32) (*piv.YubiKey, uint32, error) {
 	return opened[0], serials[0], nil
 }
 
-// openPIVAuthority opens the key in slot 9C of the connected YubiKey, or of the one with the
-// given serial number when it is not 0. Nothing asks for the PIN until the key signs, when
-// askPIN is called with the YubiKey's serial number if the slot wants one.
+// openPIVAuthority opens the key in slot 9C of the connected YubiKey,
+// or of the one with the given serial number when it is not 0. Nothing
+// asks for the PIN until the key signs, when askPIN is called with the
+// YubiKey's serial number if the slot wants one.
 func openPIVAuthority(serial uint32, askPIN func(serial uint32) (string, error)) (*authority, error) {
 	key, serial, err := openYubiKey(serial)
 	if err != nil {
 		return nil, err
 	}
 
-	// Slot metadata gives the key and its policies on firmware 5.3 and later. Before that the
-	// key comes from the slot's certificate, and the PIN is asked for every time.
+	// Slot metadata gives the key and its policies on firmware 5.3
+	// and later. Before that the key comes from the slot's
+	// certificate, and the PIN is asked for every time.
 	var public crypto.PublicKey
 	pinPolicy := piv.PINPolicyAlways
 	if info, err := key.KeyInfo(authoritySlot); err == nil {
@@ -122,7 +128,8 @@ func openPIVAuthority(serial uint32, askPIN func(serial uint32) (string, error))
 	}, nil
 }
 
-// describeSigningError names a wrong PIN as what it is, with the tries left.
+// describeSigningError names a wrong PIN as what it is, with the tries
+// left.
 func describeSigningError(err error) error {
 	var wrong piv.AuthErr
 	if errors.As(err, &wrong) {

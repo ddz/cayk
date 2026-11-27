@@ -13,8 +13,8 @@ import (
 	"github.com/ddz/cayk/internal/hostrequest"
 )
 
-// Where the host key's public key is for sshd, whose HostKey names it. The certificate goes
-// beside it, where HostCertificate names it.
+// Where the host key's public key is for sshd, whose HostKey names it.
+// The certificate goes beside it, where HostCertificate names it.
 const defaultPublicKey = "/etc/ssh/ssh_host_tpm_key.pub"
 
 func (program program) accept(arguments []string) error {
@@ -113,8 +113,9 @@ func readPublicKey(path string) (ssh.PublicKey, error) {
 	return key, nil
 }
 
-// hostCertificate reads what a reply held and checks that it is what sshd should offer: a host
-// certificate for the host key, signed, and by the authority when one was named.
+// hostCertificate reads what a reply held and checks that it is what
+// sshd should offer: a host certificate for the host key, signed, and
+// by the authority when one was named.
 func hostCertificate(contents []byte, hostKey, authority ssh.PublicKey) (*ssh.Certificate, error) {
 	parsed, _, _, rest, err := ssh.ParseAuthorizedKey(contents)
 	if err != nil {
@@ -136,7 +137,8 @@ func hostCertificate(contents []byte, hostKey, authority ssh.PublicKey) (*ssh.Ce
 	if authority != nil && !bytes.Equal(certificate.SignatureKey.Marshal(), authority.Marshal()) {
 		return nil, fmt.Errorf("it was signed by %s, not by the authority", ssh.FingerprintSHA256(certificate.SignatureKey))
 	}
-	// CheckCert verifies the signature, and that the certificate is valid now.
+	// CheckCert verifies the signature, and that the certificate is
+	// valid now.
 	principal := ""
 	if len(certificate.ValidPrincipals) != 0 {
 		principal = certificate.ValidPrincipals[0]
@@ -147,7 +149,8 @@ func hostCertificate(contents []byte, hostKey, authority ssh.PublicKey) (*ssh.Ce
 	return certificate, nil
 }
 
-// replaceFile writes a file so that a reader, as sshd is, sees the old contents or the new.
+// replaceFile writes a file so that a reader, as sshd is, sees the old
+// contents or the new.
 func replaceFile(path string, contents []byte) error {
 	temporary, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*")
 	if err != nil {

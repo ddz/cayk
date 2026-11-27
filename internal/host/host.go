@@ -1,9 +1,11 @@
-// Package host is the cayk host command, which asks a certificate authority for an SSH host
-// certificate, for a host key that tpm2-pkcs11 keeps in the host's TPM.
+// Package host is the cayk host command, which asks a certificate
+// authority for an SSH host certificate, for a host key that
+// tpm2-pkcs11 keeps in the host's TPM.
 //
-// request makes a certificate request, which shows that the key was generated in the TPM and
-// can't leave it. accept takes the authority's reply, which only that TPM can open, and puts the
-// certificate where sshd reads it. docs/host-certificate-request.md describes both.
+// request makes a certificate request, which shows that the key was
+// generated in the TPM and can't leave it. accept takes the authority's
+// reply, which only that TPM can open, and puts the certificate where
+// sshd reads it. docs/host-certificate-request.md describes both.
 package host
 
 import (
@@ -28,11 +30,12 @@ tpm2-pkcs11 keeps in this host's TPM.
 "cayk host <command> --help" lists a command's options.
 `
 
-// The TPM as Linux gives it to several programs at once, which is how cayk host and the agent
-// that holds the host key for sshd both use it.
+// The TPM as Linux gives it to several programs at once, which is how
+// cayk host and the agent that holds the host key for sshd both use it.
 const defaultTPM = "/dev/tpmrm0"
 
-// program is the command with what it reaches outside itself, which tests replace.
+// program is the command with what it reaches outside itself, which
+// tests replace.
 type program struct {
 	out, err io.Writer
 	// openTPM opens the TPM at a path.
@@ -41,7 +44,8 @@ type program struct {
 	hostname func() (string, error)
 }
 
-// Run runs cayk host with the arguments after those two words, and returns its exit status.
+// Run runs cayk host with the arguments after those two words, and
+// returns its exit status.
 func Run(arguments []string) int {
 	program := program{
 		out:      os.Stdout,

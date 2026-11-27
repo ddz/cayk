@@ -20,7 +20,8 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// A card is what cayk ca init does to a YubiKey's PIV application, which *piv.YubiKey is.
+// A card is what cayk ca init does to a YubiKey's PIV application,
+// which *piv.YubiKey is.
 type card interface {
 	Reset() error
 	SetManagementKey(oldKey, newKey []byte) error
@@ -34,16 +35,16 @@ type card interface {
 	Close() error
 }
 
-// The authority's key: P-384, which YubiKeys have had since the YubiKey 4, asking for the PIN
-// and a touch for every signature.
+// The authority's key: P-384, which YubiKeys have had since the YubiKey
+// 4, asking for the PIN and a touch for every signature.
 var authorityKeyOptions = piv.Key{
 	Algorithm:   piv.AlgorithmEC384,
 	PINPolicy:   piv.PINPolicyAlways,
 	TouchPolicy: piv.TouchPolicyAlways,
 }
 
-// A management key is 24 bytes whether it is the AES-192 of firmware 5.4 and later or the
-// Triple DES of the firmware before it.
+// A management key is 24 bytes whether it is the AES-192 of firmware
+// 5.4 and later or the Triple DES of the firmware before it.
 const managementKeyLength = 24
 
 const (
@@ -80,8 +81,8 @@ func (program program) init(arguments []string) error {
 		return fmt.Errorf("there is no folder to keep the attestation in: %v", err)
 	}
 
-	// Everything that is asked and every secret that is shown goes by the terminal, not by
-	// output that may be kept.
+	// Everything that is asked and every secret that is shown goes
+	// by the terminal, not by output that may be kept.
 	terminal, err := program.terminal()
 	if err != nil {
 		return errors.New("init needs a terminal, to ask before it erases and to show the new PIN")
@@ -114,8 +115,8 @@ Type the YubiKey's serial number to go on: `, serial)
 		return err
 	}
 
-	// From here the YubiKey is changed. A step that fails leaves it part made, and running init
-	// again starts over.
+	// From here the YubiKey is changed. A step that fails leaves it
+	// part made, and running init again starts over.
 	step := func(what string, err error) error {
 		if err == nil {
 			return nil
@@ -128,8 +129,9 @@ Type the YubiKey's serial number to go on: `, serial)
 	if err := step("the management key was not set", card.SetManagementKey(piv.DefaultManagementKey, managementKey)); err != nil {
 		return err
 	}
-	// As ykman's --protect does: the key is in the object that is read only once the PIN is
-	// given, so whoever has the PIN can manage the YubiKey, and nobody need keep the key.
+	// As ykman's --protect does: the key is in the object that is
+	// read only once the PIN is given, so whoever has the PIN can
+	// manage the YubiKey, and nobody need keep the key.
 	if err := step("the management key was not stored", card.SetMetadata(managementKey, &piv.Metadata{ManagementKey: &managementKey})); err != nil {
 		return err
 	}
@@ -151,13 +153,15 @@ Type the YubiKey's serial number to go on: `, serial)
 	if err := step("the certificate that signs attestations was not read", err); err != nil {
 		return err
 	}
-	// The attestation also goes in the slot, where a YubiKey 4, which can't be asked for a
-	// slot's public key, has it read from.
+	// The attestation also goes in the slot, where a YubiKey 4,
+	// which can't be asked for a slot's public key, has it read
+	// from.
 	if err := step("the attestation was not stored in the slot", card.SetCertificate(managementKey, authoritySlot, attestation)); err != nil {
 		return err
 	}
 
-	// The attestation as a certificate request has it: the key's, then the one that signed it.
+	// The attestation as a certificate request has it: the key's,
+	// then the one that signed it.
 	var contents []byte
 	for _, certificate := range []*x509.Certificate{attestation, attester} {
 		contents = append(contents, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Raw})...)

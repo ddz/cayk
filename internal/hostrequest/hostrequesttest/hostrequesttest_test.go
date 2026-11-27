@@ -12,7 +12,8 @@ import (
 	"github.com/ddz/cayk/internal/hostrequest"
 )
 
-// A made-up request verifies, and its reply opens for the host it was made for and no other.
+// A made-up request verifies, and its reply opens for the host it was
+// made for and no other.
 func TestAReplyOpensForItsHost(t *testing.T) {
 	folder := t.TempDir()
 	host := Make(t, "web1.example.com")

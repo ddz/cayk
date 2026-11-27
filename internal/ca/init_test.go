@@ -24,7 +24,8 @@ import (
 	"github.com/ddz/cayk/internal/ca/request"
 )
 
-// A made-up YubiKey that records what init did to it. Nothing in these tests reaches a real one.
+// A made-up YubiKey that records what init did to it. Nothing in these
+// tests reaches a real one.
 type fakeCard struct {
 	t     *testing.T
 	calls []string
@@ -162,7 +163,8 @@ func (terminal *fakeTerminal) Write(written []byte) (int, error) {
 }
 func (terminal *fakeTerminal) Close() error { return nil }
 
-// initialize runs cayk ca init on a made-up YubiKey 87654321 with an answer typed at the terminal.
+// initialize runs cayk ca init on a made-up YubiKey 87654321 with an
+// answer typed at the terminal.
 func initialize(t *testing.T, yubiKey *fakeCard, typed string) (*run, *fakeTerminal, string) {
 	t.Helper()
 	data := t.TempDir()
@@ -194,12 +196,14 @@ func TestInitMakesAYubiKeyAnAuthority(t *testing.T) {
 		card.options.PINPolicy != piv.PINPolicyAlways || card.options.TouchPolicy != piv.TouchPolicyAlways {
 		t.Errorf("the key is in slot %v with %+v", card.slot, card.options)
 	}
-	// A management key of its own, which the YubiKey keeps behind the PIN.
+	// A management key of its own, which the YubiKey keeps behind
+	// the PIN.
 	if len(card.managementKey) != 24 || bytes.Equal(card.managementKey, piv.DefaultManagementKey) ||
 		bytes.Equal(card.managementKey, make([]byte, 24)) || !bytes.Equal(card.stored, card.managementKey) {
 		t.Errorf("the management key is %x and the stored one %x", card.managementKey, card.stored)
 	}
-	// A PIN and PUK of its own, shown at the terminal and nowhere else.
+	// A PIN and PUK of its own, shown at the terminal and nowhere
+	// else.
 	if !regexp.MustCompile(`^\d{6}$`).MatchString(card.pin) || !regexp.MustCompile(`^\d{8}$`).MatchString(card.puk) ||
 		card.pin == piv.DefaultPIN || card.puk == piv.DefaultPUK {
 		t.Errorf("the PIN and PUK are not random digits of the right length")
@@ -213,7 +217,8 @@ func TestInitMakesAYubiKeyAnAuthority(t *testing.T) {
 			t.Error("the PIN or PUK is in output that may be kept")
 		}
 	}
-	// The attestation is saved, the key's certificate first, and is in the slot.
+	// The attestation is saved, the key's certificate first, and is
+	// in the slot.
 	saved := filepath.Join(data, "87654321", "ca-attestation.pem")
 	contents, err := os.ReadFile(saved)
 	if err != nil {
