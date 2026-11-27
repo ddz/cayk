@@ -1,8 +1,8 @@
 // Package ca is the cayk ca command, a certificate authority for Cayk's certificate requests.
 //
-// It verifies a request, as docs/certificate-request.md describes, and has ssh-keygen sign an SSH
-// certificate for its public key with the key in PIV slot 9C of a YubiKey. It does the same for a
-// host's request, which docs/host-certificate-request.md describes.
+// It verifies a user's request, as docs/user-certificate-request.md describes, and has ssh-keygen
+// sign an SSH certificate for its public key with the key in PIV slot 9C of a YubiKey. It does the
+// same for a host's request, which docs/host-certificate-request.md describes.
 package ca
 
 import (

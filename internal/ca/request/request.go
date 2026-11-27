@@ -1,8 +1,8 @@
-// Package request reads and verifies a Cayk certificate request, offline.
+// Package request reads and verifies a Cayk user certificate request, offline.
 //
 // A request is the three files Save Request… puts in a zip archive: an SSH public key, the
 // YubiKey's attestation of it, and an App Attest assertion over that attestation. The format and
-// the checks made here are described in docs/certificate-request.md.
+// the checks made here are described in docs/user-certificate-request.md.
 package request
 
 import (

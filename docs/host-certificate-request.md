@@ -11,9 +11,9 @@ cayk host accept [options] host-<name>-reply.zip
 ```
 
 A request says that the key was generated in a TPM and cannot leave it. Unlike a
-[YubiKey's request](certificate-request.md), it cannot show by itself which TPM that is, so the CA
-answers with a certificate that only the TPM the request names can read. One file goes to the
-CA and one comes back, and neither needs a network.
+[user certificate request](user-certificate-request.md), which a YubiKey attests, it cannot show
+by itself which TPM that is, so the CA answers with a certificate that only the TPM the request
+names can read. One file goes to the CA and one comes back, and neither needs a network.
 
 [`cayk ca`](../internal/ca), the certificate authority in this repository, verifies a request and signs it
 with `cayk ca sign`, which saves the reply. See [Signing a request](#signing-a-request). Both programs
@@ -165,7 +165,7 @@ version. The clock and counts order the requests of one TPM.
 nix run .#sign -- --tpm-ca makers.pem -h -I web1.example.com -n web1.example.com -V +52w host-web1.example.com.zip
 ```
 
-`cayk ca sign` signs a host's request as it does a [YubiKey's](certificate-request.md#4-sign), with
+`cayk ca sign` signs a host's request as it does a [user's](user-certificate-request.md#4-sign), with
 `ssh-keygen` and the authority's key in PIV slot 9C, and numbers the certificate from the same
 ledger. What differs:
 

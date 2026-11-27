@@ -1,8 +1,9 @@
-# Certificate requests
+# User certificate requests
 
-A certificate request is what Cayk hands an SSH certificate authority (CA) so that it can certify a
-key on a YubiKey. It is three files that are made together and can be checked with no network and
-without Cayk:
+A user certificate request is what Cayk hands an SSH certificate authority (CA) so that it can
+certify a user's key on a YubiKey: the certificate it asks for is an SSH user certificate, with
+which a person signs in to hosts. It is three files that are made together and can be checked with
+no network and without Cayk:
 
 | File | What it is | Who vouches for it |
 | --- | --- | --- |
@@ -19,8 +20,19 @@ that attestation from the YubiKey.
 
 The format has no version field yet. It may change before Cayk 1.0.
 
-A host asks for a certificate for a host key in its TPM with another request, which `cayk ca` also
-signs. See [Host certificate requests](host-certificate-request.md).
+A host certificate request is another format. A host makes one with `cayk host`, for a host key
+in its TPM, and the certificate it asks for is an SSH host certificate, by which a host shows who
+it is. `cayk ca` signs both. See [Host certificate requests](host-certificate-request.md).
+
+| | User certificate request | Host certificate request |
+| --- | --- | --- |
+| Made by | Cayk, on a Mac | `cayk host`, on the host |
+| The key is in | A YubiKey's PIV slot | The host's TPM, kept by tpm2-pkcs11 |
+| Archive | `yubikey-<serial>-<slot>.zip` | `host-<name>.zip` |
+| Vouched for by | Yubico, and Apple for Cayk | The TPM's maker |
+| The CA signs with | `cayk ca sign` | `cayk ca sign -h` |
+| The certificate comes back | As `-cert.pub`, beside the request | In a reply only that TPM opens |
+| Signed again | Refused: a request is single-use | Allowed: that renews the certificate |
 
 ## Making one
 

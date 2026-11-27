@@ -73,7 +73,7 @@
       # `nix run .#sign -- -I identity -n principals request.zip` verifies it and signs a
       # certificate, by ssh-keygen, with the key in PIV slot 9C of a YubiKey.
       # `nix run .#init` erases a YubiKey's PIV application and makes that key.
-      # See docs/certificate-request.md.
+      # See docs/user-certificate-request.md, and docs/host-certificate-request.md for a host's.
       apps = forAllSystems (
         pkgs:
         let
