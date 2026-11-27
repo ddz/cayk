@@ -18,6 +18,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/ddz/cayk/ca/internal/request"
+	"github.com/ddz/cayk/host/hostrequest"
 )
 
 // ssh-keygen makes the certificates, so that what it can put in one is what ca can. ca gives it
@@ -153,8 +154,15 @@ func isRequest(argument string) bool {
 // A pending request is one that was verified and awaits its certificate.
 type pending struct {
 	location string
-	files    *request.Files
-	facts    *request.Facts
+	// name is the request's, as in "yubikey-12345678-9A" or "host-web1", and key the key it
+	// asks a certificate for.
+	name string
+	key  ssh.PublicKey
+	// facts are what a YubiKey's request attests.
+	facts *request.Facts
+	// host and hostFacts are a host's request and what it attests, in place of facts.
+	host      *hostrequest.Request
+	hostFacts *hostrequest.Facts
 	// publicKey is where ssh-keygen reads the request's public key.
 	publicKey string
 }
@@ -236,7 +244,7 @@ func (program program) keygenSign(authority *authority, folder string, first uin
 		if !bytes.Equal(certificate.SignatureKey.Marshal(), public.Marshal()) {
 			return nil, fmt.Errorf("the certificate for %s was not signed by the authority's key", request.location)
 		}
-		if !bytes.Equal(certificate.Key.Marshal(), request.facts.PublicKey.Marshal()) {
+		if !bytes.Equal(certificate.Key.Marshal(), request.key.Marshal()) {
 			return nil, fmt.Errorf("the certificate for %s is for another key than the request's", request.location)
 		}
 		if want := first + uint64(index); certificate.Serial != want {

@@ -21,18 +21,25 @@ type ledger struct {
 	path string
 }
 
-// An entry is one signed request.
+// An entry is one signed request, a YubiKey's or a host's.
 type entry struct {
-	Time time.Time `json:"time"`
-	// AttestationSerial is what a replay is recognized by.
-	AttestationSerial string `json:"attestationSerial"`
-	YubiKeySerial     uint64 `json:"yubiKeySerial"`
-	Slot              string `json:"slot"`
-	PublicKey         string `json:"publicKey"`
+	Time      time.Time `json:"time"`
+	PublicKey string    `json:"publicKey"`
+
+	// What a YubiKey's request attests. AttestationSerial is what a replay is recognized by.
+	AttestationSerial string `json:"attestationSerial,omitempty"`
+	YubiKeySerial     uint64 `json:"yubiKeySerial,omitempty"`
+	Slot              string `json:"slot,omitempty"`
 	// AppAttestKeyID names the Mac whose Cayk made the request, and AppAttestCounter orders
 	// that Mac's requests.
-	AppAttestKeyID   string `json:"appAttestKeyId"`
-	AppAttestCounter uint32 `json:"appAttestCounter"`
+	AppAttestKeyID   string `json:"appAttestKeyId,omitempty"`
+	AppAttestCounter uint32 `json:"appAttestCounter,omitempty"`
+
+	// What a host's request attests. Host is the host's name by its own word, EndorsementKey
+	// names its TPM, and TPMClock orders that TPM's requests.
+	Host           string    `json:"host,omitempty"`
+	EndorsementKey string    `json:"endorsementKey,omitempty"`
+	TPMClock       *tpmClock `json:"tpmClock,omitempty"`
 
 	CertificateSerial uint64   `json:"certificateSerial"`
 	Identity          string   `json:"identity"`
@@ -40,6 +47,14 @@ type entry struct {
 	// ValidBefore is absent for a certificate that does not expire.
 	ValidBefore *time.Time `json:"validBefore,omitempty"`
 	Authority   string     `json:"authority"`
+}
+
+// A tpmClock is a TPM's count of the milliseconds it has been powered, and of its resets and
+// restarts, when it certified a key.
+type tpmClock struct {
+	Clock        uint64 `json:"clock"`
+	ResetCount   uint32 `json:"resetCount"`
+	RestartCount uint32 `json:"restartCount"`
 }
 
 // What ca keeps for an authority is in a folder of its own in the data folder, named for the
@@ -126,6 +141,9 @@ func (ledger ledger) entries() ([]entry, error) {
 // find returns the entry among entries for an attestation serial, or nil when no request with
 // it was signed.
 func find(entries []entry, attestationSerial string) *entry {
+	if attestationSerial == "" {
+		return nil
+	}
 	for index := range entries {
 		if entries[index].AttestationSerial == attestationSerial {
 			return &entries[index]
