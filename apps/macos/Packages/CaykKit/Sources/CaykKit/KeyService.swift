@@ -1319,6 +1319,10 @@ extension DaemonError {
         case KeyManagementError.notAKeySlot(let slot):
             self = .other("Slot \(PIVSlots.number(slot)) can't hold a key.")
         case KeyManagementError.unsupportedByFirmware: self = .unsupportedByFirmware
+        // What firmware before 5.3 answers with: its PIV applet gives no slot metadata, and before
+        // 5.0 no serial number, and nothing reaches this far without them.
+        case PIVSessionError.featureNotSupported:
+            self = .other("This YubiKey's firmware is too old for Cayk, which needs firmware 5.3 or later.")
         default: self = .other(error.localizedDescription)
         }
     }

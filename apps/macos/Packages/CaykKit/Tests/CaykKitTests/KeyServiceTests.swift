@@ -2093,6 +2093,10 @@ private func slots(of status: YubiKeyStatus?) -> [SlotSummary] {
         #expect(DaemonError(KeyManagementError.notAttestable(slot: 0x9D)) == .notAttestable(slot: 0x9D))
         #expect(DaemonError(KeyManagementError.unsupportedByFirmware) == .unsupportedByFirmware)
         #expect(DaemonError(KeyManagementError.notAKeySlot(slot: 0xF9)) == .other("Slot F9 can't hold a key."))
+        #expect(
+            DaemonError(PIVSessionError.featureNotSupported(source: .here()))
+                == .other("This YubiKey's firmware is too old for Cayk, which needs firmware 5.3 or later.")
+        )
     }
 
     @Test func aRecordFromBeforeKeySettingsStillReads() throws {
