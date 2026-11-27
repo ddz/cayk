@@ -2,12 +2,12 @@
 
 A host certificate request is what a host hands an SSH certificate authority (CA) so that it can
 certify a host key that [tpm2-pkcs11](https://github.com/tpm2-software/tpm2-pkcs11) keeps in the
-host's TPM. [`cayk-host`](../host), which runs on the host, makes the request and takes the CA's
+host's TPM. [`cayk host`](../internal/host), which runs on the host, makes the request and takes the CA's
 reply:
 
 ```
-cayk-host request --token label --key-label label [options]
-cayk-host accept [options] host-<name>-reply.zip
+cayk host request --token label --key-label label [options]
+cayk host accept [options] host-<name>-reply.zip
 ```
 
 A request says that the key was generated in a TPM and cannot leave it. Unlike a
@@ -15,9 +15,9 @@ A request says that the key was generated in a TPM and cannot leave it. Unlike a
 answers with a certificate that only the TPM the request names can read. One file goes to the
 CA and one comes back, and neither needs a network.
 
-[`ca`](../ca), the certificate authority in this repository, verifies a request and signs it
-with `ca sign`, which saves the reply. See [Signing a request](#signing-a-request). Both programs
-read and write the files with the package [`hostrequest`](../host/hostrequest).
+[`cayk ca`](../internal/ca), the certificate authority in this repository, verifies a request and signs it
+with `cayk ca sign`, which saves the reply. See [Signing a request](#signing-a-request). Both programs
+read and write the files with the package [`hostrequest`](../internal/hostrequest).
 
 The format has no version field yet. It may change before Cayk 1.0.
 
@@ -51,7 +51,7 @@ tpm2_ptool addtoken --pid 1 --label ssh --sopin <SO PIN> --userpin <PIN>
 tpm2_ptool addkey --label ssh --key-label host --algorithm ecc256 --userpin <PIN>
 ```
 
-The public key, where sshd and `cayk-host accept` read it:
+The public key, where sshd and `cayk host accept` read it:
 
 ```bash
 ssh-keygen -D /usr/lib/x86_64-linux-gnu/libtpm2_pkcs11.so.1 > /etc/ssh/ssh_host_tpm_key.pub
@@ -74,7 +74,7 @@ copied off it.
 ## Making a request
 
 ```bash
-cayk-host request --token ssh --key-label host --pin-file /etc/ssh/tpm_pin
+cayk host request --token ssh --key-label host --pin-file /etc/ssh/tpm_pin
 ```
 
 It prints the host key's fingerprint and the EK's, and saves `host-<name>.zip`, where `<name>`
@@ -101,7 +101,7 @@ What it does:
    template, which must give the key the certificate is for.
 3. Has the TPM make the AK: a primary key in the endorsement hierarchy, ECDSA on P-256,
    restricted to signing. A TPM makes the same primary key from the same template each time, so
-   `cayk-host` keeps no file between a request and its reply.
+   `cayk host` keeps no file between a request and its reply.
 4. Loads the host key under the token's primary key, and has the AK certify it with
    `TPM2_Certify`.
 
@@ -123,20 +123,20 @@ process list.
 | `host-<name>-ak.tpm` | The AK's public area, a `TPM2B_PUBLIC` | Nobody: the reply settles it |
 | `host-<name>-certify.tpm` | The certification: a `TPM2B_ATTEST`, then a `TPMT_SIGNATURE` | The AK |
 
-The certification's qualifying data is the SHA-256 of the ASCII text `cayk-host-request-v1`, a
+The certification's qualifying data is the SHA-256 of the ASCII text `cayk-request-v1`, a
 zero byte, and the public key file, byte for byte. So the host's name in that file cannot be
 changed on the way.
 
 ## Verifying a request
 
-`ca verify` does this for a saved request, with no network, and prints what it attests. `ca sign`
+`cayk ca verify` does this for a saved request, with no network, and prints what it attests. `cayk ca sign`
 makes the same checks before it signs:
 
 ```bash
 nix run .#verify -- --tpm-ca makers.pem host-web1.example.com.zip
 ```
 
-`ca` pins no TPM maker's authority, since there are many makers. `--tpm-ca` names a PEM file of
+`cayk ca` pins no TPM maker's authority, since there are many makers. `--tpm-ca` names a PEM file of
 the ones the CA trusts, and may be repeated: a certificate in it that signed itself is a root,
 and any other may stand between a root and a TPM. With no `--tpm-ca`, every host's request is
 refused.
@@ -165,7 +165,7 @@ version. The clock and counts order the requests of one TPM.
 nix run .#sign -- --tpm-ca makers.pem -h -I web1.example.com -n web1.example.com -V +52w host-web1.example.com.zip
 ```
 
-`ca sign` signs a host's request as it does a [YubiKey's](certificate-request.md#4-sign), with
+`cayk ca sign` signs a host's request as it does a [YubiKey's](certificate-request.md#4-sign), with
 `ssh-keygen` and the authority's key in PIV slot 9C, and numbers the certificate from the same
 ledger. What differs:
 
@@ -179,7 +179,7 @@ ledger. What differs:
 - **A request can be signed again**, which is how a host's certificate is renewed. The new
   certificate is for the same key, and only the same TPM reads it.
 - **The principals are the CA's to decide.** The name in the request is the host's own word,
-  which `ca` prints and does not use.
+  which `cayk ca` prints and does not use.
 
 The ledger's line for a host has `host`, the name the host gave, `endorsementKey`, the
 fingerprint that names its TPM, and `tpmClock`, in place of a YubiKey's fields. A certificate is
@@ -197,13 +197,13 @@ recorded when it is signed, whether or not its reply is ever opened.
 The credential is made for the EK in the certificate, as the standard template has it, and for
 the AK's name. What it holds is 32 random bytes, a key that is used once. The certificate, as
 `ssh-keygen` wrote its file, is encrypted under that key with AES-256-GCM, with the ASCII text
-`cayk-host-reply-v1` as additional data. The file is the 12-byte nonce, then the ciphertext
+`cayk-reply-v1` as additional data. The file is the 12-byte nonce, then the ciphertext
 and tag.
 
 ## Accepting a reply
 
 ```bash
-cayk-host accept --authority /etc/ssh/ca.pub host-web1.example.com-reply.zip
+cayk host accept --authority /etc/ssh/ca.pub host-web1.example.com-reply.zip
 ```
 
 | Option | Meaning |
@@ -231,29 +231,29 @@ A reply opens as often as it is given, for as long as the TPM's endorsement seed
 
 ## Checked, and not yet
 
-Checked on 2026-11-26, on a Mac, in `cayk-host`'s tests: `request` and `accept` against a
+Checked on 2026-11-26, on a Mac, in `cayk host`'s tests: `request` and `accept` against a
 simulated TPM (the TCG's reference implementation, as go-tpm-tools builds it), with a made-up
 maker certifying its EK, a made-up `tpm2_ptool`, and `hostrequest` as the CA. That covers an ECC
 EK whose certificate is in the TPM, an RSA EK whose certificate is in a file, a reply to a
 request with a forged AK, which the TPM does not open, and the requests and certificates that
-are refused. `nix build .#host` runs them.
+are refused. `nix build` runs them.
 
-Also in `ca`'s tests: `ca sign` and `ca verify` with made-up requests whose keys are in memory,
+Also in `cayk ca`'s tests: `cayk ca sign` and `cayk ca verify` with made-up requests whose keys are in memory,
 and a reply opened as a TPM opens one, by code written for the tests from the TPM's
-specification. `ssh-keygen` signs the host certificate through `ca`'s agent.
+specification. `ssh-keygen` signs the host certificate through `cayk ca`'s agent.
 
 Not yet checked:
 
-- `ca sign` and `cayk-host accept` together. Each was tested against the same package, with
-  the other's part played by the test, since `ca` needs a YubiKey and `cayk-host` a TPM.
-- Anything on a real TPM, or on Linux, where `cayk-host` was only compiled.
+- `cayk ca sign` and `cayk host accept` together. Each was tested against the same package, with
+  the other's part played by the test, since `cayk ca` needs a YubiKey and `cayk host` a TPM.
+- Anything on a real TPM, or on Linux, where `cayk host` was only compiled.
 - `tpm2_ptool export` itself. What it writes and prints was read from its source: the areas as
   `.pub` and `.priv`, the primary key as a serialized `ESYS_TR` in `.tr`, and the
-  authorizations as YAML. How `cayk-host` reads the handle out of the `.tr` file is from memory
+  authorizations as YAML. How `cayk host` reads the handle out of the `.tr` file is from memory
   of that format, and `--parent` is there in case it is wrong.
 - A real EK certificate. Some name their key as RSA-OAEP, which Go's `crypto/x509` does not
-  read, and `cayk-host` refuses those.
-- A TPM whose EK was made from a template other than the standard one, which `cayk-host`
+  read, and `cayk host` refuses those.
+- A TPM whose EK was made from a template other than the standard one, which `cayk host`
   refuses.
 - sshd with `HostKeyAgent` and a tpm2-pkcs11 key. The configuration above is from the two
   projects' documentation.

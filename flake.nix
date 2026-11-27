@@ -6,7 +6,7 @@
   outputs =
     { nixpkgs, ... }:
     let
-      # The certificate authority runs wherever one does, so it is not tied to the Mac.
+      # cayk runs wherever a certificate authority or a host does, so it is not tied to the Mac.
       systems = [
         "aarch64-darwin"
         "x86_64-darwin"
@@ -15,81 +15,60 @@
       ];
       forAllSystems = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
 
-      # The certificate authority in ./ca. It reaches a YubiKey through PC/SC, which is a system
-      # framework on a Mac and pcsclite, with pcscd running, on Linux.
-      ca =
+      # cayk, the Go program at the top of the repository. `cayk ca` is the certificate authority,
+      # which reaches a YubiKey through PC/SC: a system framework on a Mac and pcsclite, with
+      # pcscd running, on Linux. `cayk host` asks it for a host certificate for a key in a host's
+      # TPM. That runs on Linux, where the hosts are, and builds on a Mac for working on it.
+      cayk' =
         pkgs:
         pkgs.buildGoModule {
-          pname = "cayk-ca";
+          pname = "cayk";
           version = "0";
-          # ./ca/certs holds the pinned certificates, which caykd shares. ./host is beside it
-          # for the package that reads a host's request, which ca's go.mod takes from there.
+          # ./certs holds the pinned certificates, which caykd shares.
           src = nixpkgs.lib.fileset.toSource {
             root = ./.;
             fileset = nixpkgs.lib.fileset.unions [
-              ./ca
-              ./host
+              ./go.mod
+              ./go.sum
+              ./main.go
+              ./certs
+              ./internal
             ];
           };
-          modRoot = "ca";
-          subPackages = [
-            "."
-            "internal/request"
-          ];
-          vendorHash = "sha256-tczHuUHt6EUOm6TIzcZ84UOhiUlp1o3G48xPWRcA7nQ=";
+          # The tests of cayk host run a simulated TPM, which is C that a vendor folder would
+          # leave out.
+          proxyVendor = true;
+          vendorHash = "sha256-rG6QmjkfnxhP0WI2nTcq5Rwmx3yErXgQO3MaUnoS5j0=";
           nativeBuildInputs = [
             pkgs.makeWrapper
           ]
           ++ nixpkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.pkg-config ];
-          # ca has ssh-keygen make the certificates. It gets Nix's, ahead of whatever is on the
-          # path, so that it behaves the same on every system.
+          # cayk ca has ssh-keygen make the certificates. It gets Nix's, ahead of whatever is on
+          # the path, so that it behaves the same on every system.
           nativeCheckInputs = [ pkgs.openssh ];
           postInstall = ''
-            wrapProgram $out/bin/ca --prefix PATH : ${nixpkgs.lib.makeBinPath [ pkgs.openssh ]}
+            wrapProgram $out/bin/cayk --prefix PATH : ${nixpkgs.lib.makeBinPath [ pkgs.openssh ]}
           '';
-          buildInputs = nixpkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.pcsclite ];
+          # The simulated TPM links OpenSSL. cayk itself links nothing but PC/SC.
+          buildInputs = [
+            pkgs.openssl
+          ]
+          ++ nixpkgs.lib.optionals pkgs.stdenv.hostPlatform.isLinux [ pkgs.pcsclite ];
           meta = {
-            description = "Certificate authority for Cayk's certificate requests";
-            mainProgram = "ca";
-          };
-        };
-
-      # cayk-host in ./host, which asks the authority for a host certificate for a key in a
-      # host's TPM. It runs on Linux, where the hosts are, and builds on a Mac for working on it.
-      host =
-        pkgs:
-        pkgs.buildGoModule {
-          pname = "cayk-host";
-          version = "0";
-          src = ./host;
-          subPackages = [
-            "."
-            "hostrequest"
-            "hostrequest/hostrequesttest"
-          ];
-          # The tests run a simulated TPM, which is C that a vendor folder would leave out.
-          proxyVendor = true;
-          vendorHash = "sha256-Skq01J8Y/E4Hny37/rppcoNpIcEPzNvjlOXhRfPtnIA=";
-          # That simulator links OpenSSL. cayk-host itself is Go alone.
-          buildInputs = [ pkgs.openssl ];
-          # Go names the program for its folder, which is another program's name.
-          postInstall = ''
-            mv $out/bin/host $out/bin/cayk-host
-          '';
-          meta = {
-            description = "Requests an SSH host certificate for a host key in a TPM";
-            mainProgram = "cayk-host";
+            description = "Certificate authority and host certificate requests for Cayk";
+            mainProgram = "cayk";
           };
         };
 
       macPkgs = nixpkgs.legacyPackages.aarch64-darwin;
     in
     {
-      # `nix run .#ca -- public-key` runs any of the authority's commands.
-      packages = forAllSystems (pkgs: {
-        ca = ca pkgs;
-        # `nix run .#host -- request --token label --key-label label` on a host with a TPM.
-        host = host pkgs;
+      # `nix run . -- ca public-key` runs any of the authority's commands, and
+      # `nix run . -- host request --token label --key-label label` asks for a host certificate
+      # on a host with a TPM.
+      packages = forAllSystems (pkgs: rec {
+        cayk = cayk' pkgs;
+        default = cayk;
       });
 
       # `nix run .#verify -- request.zip` verifies a saved certificate request offline, and
@@ -102,15 +81,15 @@
         let
           # One of the authority's commands. What it keeps, the ledger of what was signed and
           # the authority's attestation, is in the folder it is run from, which is the
-          # checkout, unless CAYK_CA_DATA already names another.
+          # checkout, unless CAYK_DATA already names another.
           command = name: description: {
             type = "app";
             program = "${
               pkgs.writeShellApplication {
                 name = "cayk-ca-${name}";
                 text = ''
-                  export CAYK_CA_DATA="''${CAYK_CA_DATA:-$PWD}"
-                  exec ${ca pkgs}/bin/ca ${name} "$@"
+                  export CAYK_DATA="''${CAYK_DATA:-$PWD}"
+                  exec ${cayk' pkgs}/bin/cayk ca ${name} "$@"
                 '';
               }
             }/bin/cayk-ca-${name}";
@@ -128,22 +107,17 @@
         nixpkgs.lib.recursiveUpdate
           # The shells that are not tied to the Mac.
           (forAllSystems (pkgs: {
-            # For working on the certificate authority in ./ca: Go, and what cgo links.
-            ca = pkgs.mkShell {
-              inputsFrom = [ (ca pkgs) ];
+            # For working on cayk: Go, what cgo links, and the OpenSSL its tests' TPM links.
+            default = pkgs.mkShell {
+              inputsFrom = [ (cayk' pkgs) ];
               packages = [
                 pkgs.gopls
                 pkgs.openssh
               ];
-              # As `nix run .#sign` does, so that a ca built in this shell keeps the same ledger.
+              # As `nix run .#sign` does, so that a cayk built in this shell keeps the same ledger.
               shellHook = ''
-                export CAYK_CA_DATA="''${CAYK_CA_DATA:-$PWD}"
+                export CAYK_DATA="''${CAYK_DATA:-$PWD}"
               '';
-            };
-            # For working on cayk-host in ./host: Go, and the OpenSSL its tests' TPM links.
-            host = pkgs.mkShell {
-              inputsFrom = [ (host pkgs) ];
-              packages = [ pkgs.gopls ];
             };
           }))
           {

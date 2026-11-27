@@ -1,14 +1,12 @@
 .DS_Store
 *.provisionprofile
 
-/macos/build/
-/macos/probes/*/build/
-/macos/DerivedData/
-/macos/**/.build/
-/macos/**/.swiftpm/
-/macos/**/xcuserdata/
-/macos/**/*.xcuserstate
-/ca/ca
+/apps/macos/build/
+/apps/macos/probes/*/build/
+/apps/macos/DerivedData/
+/apps/macos/**/.build/
+/apps/macos/**/.swiftpm/
+/apps/macos/**/xcuserdata/
+/apps/macos/**/*.xcuserstate
+/cayk
 /result
-/host/host
-/host/cayk-host
