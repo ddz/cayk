@@ -1,0 +1,243 @@
+# Working on cayk
+
+For Claude and other agents, and for people who want what an agent
+would: how the repository is laid out, how to build and test it, what
+has bitten before, and what has and has not been checked.
+
+The documents in [docs](docs) say what cayk is meant to do and how it is
+used. Status, history and advice on working here belong in this file,
+not in them.
+
+## What is here
+
+`cayk` is one Go program with two commands, built from the top of the
+repository so that `go install github.com/ddz/cayk@latest` finds it.
+
+| Path | What it is |
+| --- | --- |
+| `main.go` | Dispatches to `cayk ca` and `cayk host` |
+| `internal/ca` | `cayk ca`: `sign`, `verify`, `public-key`, `init`, and the ledger |
+| `internal/ca/request` | Reads and verifies a user's request |
+| `internal/host` | `cayk host`: `generate`, `public-key`, `request`, `import`, `agent` |
+| `internal/hostrequest` | A host's request and its wrapped certificate: the files, `Verify` and `Wrap`. Both commands use it |
+| `internal/tpmkey` | An SSH key kept in a TPM: generate, key file, load, sign. A host's key and a CA's key in a TPM are both one of these |
+| `internal/archive` | The zip archives that requests and wrapped certificates are |
+| `internal/certs` | The pinned Yubico and Apple certificates, and PEM parsing |
+| `internal/cli` | Options, usage filled at 72 columns, and exit statuses, for both commands |
+| `internal/ca/requesttest`, `internal/hostrequest/hostrequesttest` | Made-up requests for tests, with keys in memory |
+| `nixos/cayk.nix` | The NixOS module: `programs.cayk` and `services.cayk.host` |
+| `nixos/host.nix`, `nixos/ca.nix`, `nixos/end-to-end.nix` | NixOS VM tests, which are the flake's checks `host`, `ca` and `end-to-end` |
+| `nixos/made-up-tpm.nix` | For those tests: a software TPM whose endorsement key a made-up maker certified |
+| `flake.nix` | `cayk` as a package, the module, the checks and a development shell |
+| `docs/certificate-authority.md` | What `cayk ca` does and how it is used |
+| `docs/host-certificate-request.md` | A host's request, its wrapped certificate, and `cayk host` |
+
+## Building and testing
+
+The Go tests run a simulated TPM, which is C that links OpenSSL, so they
+need the flake's shell:
+
+```bash
+nix develop --command sh -c 'go vet ./... && go test -count=1 ./...'
+```
+
+`nix build` builds `cayk` and runs the same tests. `go build ./...`
+works without the shell, since only the tests link OpenSSL.
+
+The VM tests need Linux and KVM. On Linux, `nix flake check -L` runs
+everything, and one check alone is:
+
+```bash
+nix build -L .#checks.x86_64-linux.end-to-end
+```
+
+Things to know:
+
+- **A flake sees only files git tracks.** A new file needs `git add -N`
+  before `nix build` or `nix eval` can see it, or the build fails as
+  though the file were not there.
+- **`nix build` prints nothing when the result is already in the
+  store.** `--rebuild` runs a check again.
+- **VM tests can't run on a Mac.** Evaluate them there, with `nix eval
+  .#checks.x86_64-linux.<name>.drvPath`, and lint their scripts, since
+  the test driver runs pyflakes on a script before it starts a machine:
+  an f-string with nothing to fill in fails the build. Then have them
+  run on Linux, and record here that they were.
+- **`proxyVendor` and `vendorHash`.** The simulated TPM's C would be
+  left out of a vendor folder. A change to `go.mod` changes the hash.
+- **The package's `src` is listed file by file** in `flake.nix`:
+  `go.mod`, `go.sum`, `main.go` and `internal`. A new top-level Go file
+  or package must be added there.
+
+## Conventions
+
+- **Fill at 72 columns**: comment blocks, Markdown prose, and the help
+  and usage text `cayk` prints, for a terminal of 80. `internal/cli`
+  fills option help as it prints it. The usage constants are filled by
+  hand, and a long example command is broken with a backslash. Tables,
+  code blocks and long commands in Markdown are left as they are.
+- **PIV slots in upper case**: 9A, 9C, 9D, 9E.
+- **Plain, declarative prose** in comments, docs and messages. An error
+  says what happened and what to do about it.
+- **Documents describe what cayk does.** What was tested, when and
+  where goes in [Checked, and not yet](#checked-and-not-yet) below, and
+  is only said to be checked once it was run.
+- **Tests replace what a command reaches outside itself**: each
+  command's `program` struct holds the functions that open a YubiKey, a
+  TPM or a terminal, and tests give it others. No test reaches a real
+  YubiKey or TPM.
+
+## Why some things are as they are
+
+- **The storage key's template is the TCG's H-2, with an empty unique
+  field**, which the TPM 2.0 Key Files specification has a reader make.
+  go-tpm's `ECCSRKTemplate` fills that field with zeros, which makes
+  another key, so a key file would not load elsewhere.
+- **Go's SSH library will not sign a certificate with no principals**,
+  so `cayk ca sign` requires `-n`.
+- **`-V` takes no bare number**, which could as easily be a date as a
+  count of seconds.
+- **sshd reads the file `HostKey` names as a private key first**, and
+  warns at length of one that others can read, before it reads it as a
+  public key. So the agent writes the public key for its owner alone.
+- **sshd lists no `hostkey` in `sshd -T` for a key it reaches through
+  an agent.** `ssh-keyscan` is what shows which keys it offers.
+- **The agent is ordered before `sshd.service` and not before
+  `sshd.socket`.** A service is after every socket, so ordering one
+  before a socket is a cycle, which systemd breaks by leaving the
+  socket out.
+- **With no host keys in files, NixOS's `sshd-keygen` has nothing to
+  run**, which systemd refuses. The module turns
+  `services.openssh.generateHostKeys` off then.
+- **The simulated TPM is one to a process.** A second
+  `simulator.OpenSimulator` waits for the first to close, for ever in a
+  test that holds both.
+- **A credential says which endorsement key it was made for by the
+  size of its secret**: 256 bytes for RSA 2048, and a point on P-256
+  otherwise. That is why `cayk host` has no option to say.
+- **`ssh` with a certificate from an authority it does not know** sets
+  the certificate aside and is left with the plain key. With
+  `HostKeyAlgorithms` naming certificates alone it then says the key is
+  not permitted, not that verification failed.
+- **`cayk ca init` stores the management key where `ykman piv access
+  change-management-key --protect` does**, and does not set the flag by
+  which `ykman` knows to look there: piv-go has no call for it.
+- **piv-go connects to a card exclusively**, by its source, which is
+  what makes holding a YubiKey a lock on its ledger.
+
+## Checked, and not yet
+
+Say what was run, where and when. Software stands in for hardware in
+every test here: the simulated TPM is the TCG's reference
+implementation, as go-tpm-tools builds it, and the VMs' TPMs are swtpm.
+
+### Checked
+
+**Go tests**, on a Mac on 2026-11-29 and in `nix build` on a Mac and on
+Linux:
+
+- `cayk host`, every command against the simulated TPM, with a made-up
+  maker certifying its EK and `hostrequest` as the CA: a key that is
+  generated, requested for and replaced, an agent whose signature
+  verifies under the key `public-key` prints, what the agent writes
+  for sshd with a certificate, without one and with one that has
+  expired, an ECC EK whose certificate is in the TPM, an RSA EK whose
+  certificate is in a file, a certificate wrapped for a request with a
+  forged AK, which the TPM does not open, and the requests and
+  certificates that are refused.
+- A real sshd, OpenSSH 10.6p1, whose configuration includes what `cayk
+  host agent` wrote and has no other host key: it offers the host
+  certificate to Go's SSH client, proves it holds the key through the
+  agent, and says nothing against the files it was given. This one is
+  passed over in `nix build` on a Mac, where sshd can't make its own
+  sandbox.
+- `cayk ca sign` and `cayk ca verify` with made-up requests of both
+  kinds, and authority keys held in memory, ECDSA, RSA and Ed25519. Go's
+  SSH library takes the certificates as valid, and `ssh-keygen -L` reads
+  a user's with the identity, principals and options it was given.
+- A wrapped certificate opened as a TPM opens one, by code written for
+  the tests from the TPM's specification.
+- An authority in the simulated TPM: it makes its key, signs with it,
+  and a second run is refused the key while a first holds it.
+- `cayk ca init` against a made-up card.
+
+**Two real user's requests**, saved on 2026-11-23 and 2026-11-24 for a
+key in slot 9A of a YubiKey 5C Nano (firmware 5.7.1, ECDSA P-384), with
+an App Attest key that Apple attested in its production environment.
+Both verified with `cayk ca verify` against the pinned authorities on
+2026-11-26, a day after the App Attest key's certificate expired. The
+second's attestation certificate had another serial number, 16
+random-looking bytes each time, and its App Attest counter was 2 where
+the first's was 1.
+
+**`nix flake check` on Linux**, as a whole on 2026-11-29 after the last
+change to the module's units, and `end-to-end` again that day after it
+was changed to reload sshd:
+
+- `host`: three machines with the module and no certificate. One has
+  the options as they are unless given: the TPM generates the host key,
+  sshd starts once the agent answers and offers that key and no other,
+  an agent that is killed is started again, and the same key is offered
+  after a restart. One has `store`, `generateKey` and `replaceHostKeys`
+  all otherwise: it has sshd and no agent until its key is generated by
+  hand, and then offers that key beside sshd's own. One has
+  `services.openssh.startWhenNeeded`, and the sshd its socket starts
+  offers the key in the TPM.
+- `ca`: an authority whose key is in the machine's TPM, signing a
+  host's requests that the machine makes of its own host key. `init
+  --tpm`, `public-key`, `verify`, the requests and command lines `sign`
+  refuses, a certificate as `ssh-keygen -L` reads it, the ledger and
+  its numbering, a request signed again, one run holding the key at a
+  time, another store, and a restart. A second machine, which has
+  `programs.cayk` and nothing else of the module, with no sshd and no
+  agent, is an authority that signs the first machine's request. That
+  machine was added after the whole check passed, and `ca` passed
+  again with it the same day.
+- `end-to-end`: two machines, one of them an authority whose key is in
+  its TPM and which is a host too. A made-up maker certifies each TPM's
+  EK before the machine starts, with tpm2-tools and the TCG's standard
+  template. Each machine makes a request, the authority verifies and
+  signs it, and the machine imports the wrapped certificate, which the
+  other machine's TPM does not open. Once the agent is started again
+  and sshd is reloaded, `ssh` on the other machine takes the host
+  certificate from that authority and from no other, and a machine
+  that is restarted offers its certificate again.
+
+**By hand, once, in tests that are not kept**: on 2026-11-27,
+[go-tpm-keyfiles](https://github.com/foxboron/go-tpm-keyfiles) read a
+key `cayk host` generated, loaded it in the simulated TPM and signed
+with it, and `cayk host` read a key that library made.
+
+### Not yet
+
+In the tests:
+
+- Whether the test with a real sshd runs in `nix build` on Linux or is
+  passed over as on a Mac. The build passes either way.
+- In a VM: an RSA EK, `generate --replace`, a certificate that has
+  expired, and `request` with `--name` or `--ek-cert`. The Go tests
+  cover each against the simulated TPM.
+
+On hardware, where nothing has been tried:
+
+- A real TPM, for a host's key or an authority's, and a real EK
+  certificate. Some name their key as RSA-OAEP, which Go's
+  `crypto/x509` does not read, and `cayk host` refuses those, as it
+  does a TPM whose EK is not from the standard template.
+- A TPM whose owner hierarchy or endorsement hierarchy has an
+  authorization. `cayk host` takes both to be empty.
+- `cayk ca sign`, `public-key` and `init` with a YubiKey: opening it,
+  the PIN prompt, the touch, a wrong PIN, and a second run being
+  refused the YubiKey while a first holds it.
+- `cayk ca` with a YubiKey on Linux, which takes `pcscd`.
+- A YubiKey on firmware 5.7.4 or later, whose attestation chain runs
+  through Yubico's intermediates.
+
+Elsewhere:
+
+- A user certificate `cayk ca sign` made, with sshd.
+- The systemd unit in `docs/host-certificate-request.md` for a host
+  that is not NixOS. The module's unit, which is checked, is the same
+  but for its paths.
+- `host-key.pem` with OpenSSL's TPM providers.
+- A user's request whose App Attest key is not a development build's.
