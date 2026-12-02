@@ -129,8 +129,8 @@ func (program program) importCertificate(arguments []string) error {
 	fmt.Fprintf(program.out, "  Identity: %s, serial %d\n", certificate.KeyId, certificate.Serial)
 	fmt.Fprintf(program.out, "  Principals: %s\n", strings.Join(certificate.ValidPrincipals, ", "))
 	fmt.Fprintf(program.out, "Saved. The certificate is %s\n", store.certificateFile(name))
-	fmt.Fprintln(program.out, "ssh offers it with the YubiKey's key once its configuration names it:")
-	fmt.Fprintf(program.out, "  CertificateFile %s\n", store.certificateFile(name))
+	fmt.Fprintln(program.out, "ssh offers it with the YubiKey's key once its configuration names it, as cayk user list prints for every certificate kept:")
+	fmt.Fprintf(program.out, "  %s\n", certificateFileLine(store.certificateFile(name)))
 	return nil
 }
 

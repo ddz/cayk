@@ -105,6 +105,7 @@ func command(t *testing.T, yubiKey *fakeCard, pin string, arguments ...string) *
 			return yubiKey, userrequesttest.Serial, nil
 		},
 		askPIN: func(uint32) (string, error) { return pin, nil },
+		now:    time.Now,
 	}
 	run.status = program.run(arguments)
 	return run
@@ -476,5 +477,116 @@ func TestACommandLineThatCannotBeActedOn(t *testing.T) {
 				t.Errorf("status %d: %s", run.status, run.err.String())
 			}
 		})
+	}
+}
+
+// keep saves a certificate for a made-up key in store under name, as
+// import would, lasting until the given time, or without end when that
+// is zero.
+func keep(t *testing.T, store, name string, until time.Time) {
+	t.Helper()
+	key, _ := ssh.NewPublicKey(newCard(t, elliptic.P256()).yubiKey.Key.Public())
+	certificate := &ssh.Certificate{
+		Key: key, Serial: 9, CertType: ssh.UserCert, KeyId: "alice@example.com",
+		ValidPrincipals: []string{"alice", "admin"}, ValidBefore: ssh.CertTimeInfinity,
+	}
+	if !until.IsZero() {
+		certificate.ValidBefore = uint64(until.Unix())
+	}
+	if err := certificate.SignCert(rand.Reader, newAuthority(t).signer); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(store, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store, name+"-cert.pub"), ssh.MarshalAuthorizedKey(certificate), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store, name+".pub"), ssh.MarshalAuthorizedKey(key), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// directives are the lines of ssh's configuration that are not
+// comments or empty.
+func directives(output string) []string {
+	var lines []string
+	for _, line := range strings.Split(output, "\n") {
+		if line != "" && !strings.HasPrefix(line, "#") {
+			lines = append(lines, line)
+		}
+	}
+	return lines
+}
+
+func TestListPrintsTheCertificatesAsSSHConfiguration(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "a store")
+	keep(t, store, "yubikey-22222222-9A", time.Now().Add(time.Hour))
+	keep(t, store, "yubikey-11111111-9A", time.Time{})
+	keep(t, store, "yubikey-33333333-9A", time.Now().Add(-time.Hour))
+
+	run := command(t, nil, "", "list", "--store", store)
+
+	if run.status != 0 {
+		t.Fatalf("status %d: %s", run.status, run.err.String())
+	}
+	// The ones that are valid, in the order of their names, with a
+	// path that has a space in it in quotes. Everything else is a
+	// comment.
+	want := []string{
+		`CertificateFile "` + filepath.Join(store, "yubikey-11111111-9A-cert.pub") + `"`,
+		`CertificateFile "` + filepath.Join(store, "yubikey-22222222-9A-cert.pub") + `"`,
+	}
+	if got := directives(run.out.String()); strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the directives are %q", got)
+	}
+	for _, want := range []string{
+		"# yubikey-11111111-9A\n", "#   Identity: alice@example.com, serial 9", "#   Principals: alice, admin",
+		"#   Valid: without end", "#   Valid until ", "#   Expired on ",
+		`# CertificateFile "` + filepath.Join(store, "yubikey-33333333-9A-cert.pub") + `"`,
+	} {
+		if !strings.Contains(run.out.String(), want) {
+			t.Errorf("the output lacks %q: %s", want, run.out.String())
+		}
+	}
+}
+
+func TestListWithNothingKeptIsOnlyComments(t *testing.T) {
+	run := command(t, nil, "", "list", "--store", filepath.Join(t.TempDir(), "none"))
+
+	if run.status != 0 || len(directives(run.out.String())) != 0 || !strings.Contains(run.out.String(), "# There are none.") {
+		t.Errorf("status %d: %s%s", run.status, run.out.String(), run.err.String())
+	}
+}
+
+func TestListLeavesOutAFileThatIsNotACertificate(t *testing.T) {
+	store := t.TempDir()
+	keep(t, store, "yubikey-11111111-9A", time.Time{})
+	if err := os.WriteFile(filepath.Join(store, "yubikey-22222222-9A-cert.pub"), []byte("not a certificate\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	run := command(t, nil, "", "list", "--store", store)
+
+	if run.status != 1 || !strings.Contains(run.err.String(), "is not a certificate, and is left out") {
+		t.Errorf("status %d: %s", run.status, run.err.String())
+	}
+	if got := directives(run.out.String()); len(got) != 1 || !strings.Contains(got[0], "yubikey-11111111-9A-cert.pub") {
+		t.Errorf("the directives are %q", got)
+	}
+}
+
+func TestListPrintsWhatImportKept(t *testing.T) {
+	folder, store := t.TempDir(), t.TempDir()
+	card := newCard(t, elliptic.P256())
+	if run := command(t, card, rightPIN, "import", "--store", store, authorityAnswer(t, card, folder)); run.status != 0 {
+		t.Fatal(run.err.String())
+	}
+
+	run := command(t, nil, "", "list", "--store", store)
+
+	want := "CertificateFile " + filepath.Join(store, requestName9A+"-cert.pub")
+	if got := directives(run.out.String()); run.status != 0 || len(got) != 1 || got[0] != want {
+		t.Errorf("status %d, and the directives are %q", run.status, got)
 	}
 }

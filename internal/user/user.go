@@ -6,7 +6,8 @@
 // shows that the key was generated on the YubiKey and can't leave it,
 // and saves that as a certificate request. import takes the certificate
 // the authority wrapped, which only that YubiKey can open, has the
-// YubiKey open it, and keeps the certificate for ssh.
+// YubiKey open it, and keeps the certificate for ssh. list prints what
+// is kept as a file of ssh's configuration.
 // docs/cayk-user.md describes them all.
 //
 // The key is one the YubiKey generated already: cayk user makes none.
@@ -21,6 +22,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"time"
 
 	"github.com/go-piv/piv-go/v2/piv"
 
@@ -40,6 +42,10 @@ for the key in PIV slot 9A of a YubiKey.
   cayk user import [options] yubikey-<serial>-9A-cert.zip
       Have the YubiKey open the authority's wrapped certificate, and
       keep the certificate for ssh.
+  cayk user list [options]
+      Print the certificates that are kept, as a file of ssh's
+      configuration: a CertificateFile line for each, and what it
+      says in comments.
 
 The key is one the YubiKey generated, on P-256 or P-384, as "ykman piv
 keys generate" has it do. request asks for no PIN and no touch. import
@@ -48,6 +54,12 @@ asks for what the slot's policies have a use of the key ask for.
 What import keeps is in $XDG_DATA_HOME/cayk/user, which is
 ~/.local/share/cayk/user unless that is set, or in the folder that
 --store or $CAYK_USER_STORE names.
+
+ssh offers a certificate once its configuration names it, which a file
+that list wrote does, included from ~/.ssh/config:
+
+  cayk user list > ~/.ssh/cayk.conf
+  Include ~/.ssh/cayk.conf
 
 "cayk user <command> --help" lists a command's options.
 `
@@ -76,6 +88,7 @@ type program struct {
 	openCard func(serial uint32) (card, uint32, error)
 	// askPIN asks whoever is at the terminal for the YubiKey's PIN.
 	askPIN func(serial uint32) (string, error)
+	now    func() time.Time
 }
 
 // Run runs cayk user with the arguments after those two words, and
@@ -92,6 +105,7 @@ func Run(arguments []string) int {
 			return key, serial, nil
 		},
 		askPIN: pivkey.AskPIN,
+		now:    time.Now,
 	}
 	return program.run(arguments)
 }
@@ -109,6 +123,8 @@ func (program program) run(arguments []string) int {
 		err = program.request(arguments[1:])
 	case "import":
 		err = program.importCertificate(arguments[1:])
+	case "list":
+		err = program.list(arguments[1:])
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(program.out, usage)
 		return 0

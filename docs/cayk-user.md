@@ -8,6 +8,7 @@ runs as the user, on a Mac or on Linux:
 cayk user public-key [options]
 cayk user request [options]
 cayk user import [options] yubikey-<serial>-9A-cert.zip
+cayk user list [options]
 ```
 
 `request` saves a certificate request, in which the YubiKey attests
@@ -15,7 +16,8 @@ that it generated the key and that the key cannot leave it. [`cayk ca
 sign`](certificate-authority.md) verifies the request and answers it
 with a wrapped certificate: the user certificate, encrypted so that
 only that YubiKey's key opens it. `import` has the YubiKey open it, and
-keeps the certificate where `ssh` is told to find it.
+keeps the certificate, and `list` prints the lines of `ssh`'s
+configuration that have it offer what is kept.
 
 The Cayk app on a Mac makes a user's request too, of another kind:
 
@@ -180,13 +182,61 @@ its user alone:
 
 `import` prints the line for `ssh`'s configuration that has it offer
 the certificate with the YubiKey's key, however `ssh` reaches that key,
-through an agent or a PKCS#11 module:
-
-```
-CertificateFile ~/.local/share/cayk/user/yubikey-12345678-9A-cert.pub
-```
+through an agent or a PKCS#11 module. `list` prints that line for
+every certificate kept.
 
 A certificate is renewed by a new request.
+
+## Listing the certificates
+
+`cayk user list` prints the certificates in the store as a file of
+`ssh`'s configuration. It needs no YubiKey:
+
+```bash
+cayk user list
+```
+
+```
+# The certificates cayk user import keeps in /home/alice/.local/share/cayk/user,
+# as cayk user list wrote them, for ssh's configuration to include.
+
+# yubikey-12345678-9A
+#   Public key: ecdsa-sha2-nistp384 SHA256:l+89x7wj/XG4IjczbvYcLzxDd/q/QjDHmoBR+3i7O2s
+#   Authority: ecdsa-sha2-nistp384 SHA256:4d1s0GvQnxJw+i5jqLsT2Up4C2xW9gx2z/pWTQAY6jc
+#   Identity: alice@example.com, serial 3
+#   Principals: alice
+#   Valid until 2027-12-01 at 09:30
+CertificateFile /home/alice/.local/share/cayk/user/yubikey-12345678-9A-cert.pub
+```
+
+Each certificate has one `CertificateFile` line, in the order of the
+files' names, and everything else is a comment. So the output can be
+saved as a file that `~/.ssh/config` includes:
+
+```bash
+cayk user list > ~/.ssh/cayk.conf
+```
+
+```
+Include ~/.ssh/cayk.conf
+```
+
+`ssh` reads that file when it starts, so it is written again after an
+`import`. Three things are as they are for that file's sake:
+
+- **An expired certificate's line is a comment**, which says when it
+  expired. A host refuses the certificate, so `ssh` is not told of it.
+- **A path with a space in it is in quotes**, as `ssh` takes one
+  argument.
+- **A file that is not a certificate is left out**, with its line as a
+  comment. The rest is printed all the same, and `list` then ends with
+  an error that names the file.
+
+With nothing kept, the output is comments alone. `--store` names
+another folder, as for `import`.
+
+`list` reads what each certificate says and checks no signature:
+`import` checked it, and the host that is signed in to will.
 
 ## What a request does not prove
 
