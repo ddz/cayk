@@ -17,7 +17,7 @@ repository so that `go install github.com/ddz/cayk@latest` finds it.
 | --- | --- |
 | `main.go` | Dispatches to `cayk ca`, `cayk host` and `cayk user` |
 | `internal/ca` | `cayk ca`: `sign`, `verify`, `public-key`, `init`, and the ledger |
-| `internal/user` | `cayk user`: `public-key`, `request`, `import`, `list`, and its store |
+| `internal/user` | `cayk user`: `public-key`, `request`, `import`, `list`, `config`, and its store |
 | `internal/userrequest` | A user's request and its wrapped certificate: the files, `Verify`, `Wrap` and `Open`. `cayk ca` and `cayk user` use it |
 | `internal/pivkey` | Opening a YubiKey's PIV application and asking for its PIN, for `cayk ca` and `cayk user` |
 | `internal/host` | `cayk host`: `generate`, `public-key`, `request`, `import`, `agent` |
@@ -133,10 +133,13 @@ Things to know:
 - **A request from `cayk user` is known by its lack of an App Attest
   file**, and its certificate is wrapped for that reason alone. The
   app's request, which has one, gets its certificate plain as before.
-- **`cayk user list` prints nothing to standard output that is not
+- **`cayk user config` prints nothing to standard output that is not
   `ssh`'s configuration**: what a certificate says is in comments, and
   what went wrong goes to standard error. Its output is redirected to
   a file that `ssh` reads.
+- **`cayk user list` prints paths and nothing else**, since its
+  output is another command's arguments, as in `ssh-add -s pkcs11.so
+  $(cayk user list)`. It was first what `config` is now.
 - **A wrapped user certificate carries the request's attestation
   file**, so that `import` can make HPKE's `info` with nothing kept
   from when the request was made.
@@ -197,12 +200,13 @@ Yubico is made up:
 - `cayk ca sign` writing only the wrapped certificate for such a
   request, recording it, refusing it a second time, and refusing it
   with `--require-app-attest`.
-- `list`, added on 2026-12-02: a line for each certificate that is
-  valid, in quotes for a path with a space, an expired one's line as a
-  comment, a file that is not a certificate left out, and an empty
-  store.
+- `config` and `list`, added on 2026-12-02. `config`: a line for each
+  certificate that is valid, in quotes for a path with a space, an
+  expired one's line as a comment, a file that is not a certificate
+  left out, and an empty store. `list`: the paths of the valid ones
+  alone, and the same two left out.
 
-**`cayk user list` with OpenSSH, by hand** on a Mac on 2026-12-02:
+**`cayk user config` with OpenSSH, by hand** on a Mac on 2026-12-02:
 `ssh -G -F` read a file of its output for a store whose path has a
 space in it, and reported the `CertificateFile` it names. The
 certificate was the one from the real YubiKey the day before, which
@@ -301,6 +305,8 @@ Elsewhere:
 - A user certificate `cayk ca sign` made, with sshd.
 - The `CertificateFile` line `cayk user import` prints, with `ssh` and
   a key it reaches through an agent or a PKCS#11 module.
+- `ssh-add -s` with a PKCS#11 module and the files `cayk user list`
+  prints.
 - `cayk user` in a VM test, and `nix build` on Linux since `cayk user`
   was added.
 - The systemd unit in `docs/host-certificate-request.md` for a host

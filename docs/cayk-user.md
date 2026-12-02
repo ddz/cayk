@@ -9,6 +9,7 @@ cayk user public-key [options]
 cayk user request [options]
 cayk user import [options] yubikey-<serial>-9A-cert.zip
 cayk user list [options]
+cayk user config [options]
 ```
 
 `request` saves a certificate request, in which the YubiKey attests
@@ -16,8 +17,8 @@ that it generated the key and that the key cannot leave it. [`cayk ca
 sign`](certificate-authority.md) verifies the request and answers it
 with a wrapped certificate: the user certificate, encrypted so that
 only that YubiKey's key opens it. `import` has the YubiKey open it, and
-keeps the certificate, and `list` prints the lines of `ssh`'s
-configuration that have it offer what is kept.
+keeps the certificate. `list` prints the files of what is kept, and
+`config` the lines of `ssh`'s configuration that have it offer them.
 
 The Cayk app on a Mac makes a user's request too, of another kind:
 
@@ -182,23 +183,51 @@ its user alone:
 
 `import` prints the line for `ssh`'s configuration that has it offer
 the certificate with the YubiKey's key, however `ssh` reaches that key,
-through an agent or a PKCS#11 module. `list` prints that line for
+through an agent or a PKCS#11 module. `config` prints that line for
 every certificate kept.
 
 A certificate is renewed by a new request.
 
 ## Listing the certificates
 
-`cayk user list` prints the certificates in the store as a file of
-`ssh`'s configuration. It needs no YubiKey:
+`cayk user list` prints the files of the certificates in the store, a
+path to a line and nothing else. It needs no YubiKey:
 
 ```bash
 cayk user list
 ```
 
 ```
+/home/alice/.local/share/cayk/user/yubikey-12345678-9A-cert.pub
+```
+
+That is what `ssh-add -s` takes after its PKCS#11 module, to give an
+agent the certificates with the YubiKey's keys:
+
+```bash
+ssh-add -s pkcs11.so $(cayk user list)
+```
+
+A shell splits what `$(...)` yields at spaces, so a store whose path
+has one in it needs another way to pass the lines on.
+
+A certificate that has expired is left out, and `list` says so on
+standard error. A file that is not a certificate is left out too, and
+`list` then ends with an error that names it. With nothing kept it
+prints nothing. `--store` names another folder, as for `import`.
+
+## Configuring ssh
+
+`cayk user config` prints the same certificates as a file of `ssh`'s
+configuration. It needs no YubiKey either:
+
+```bash
+cayk user config
+```
+
+```
 # The certificates cayk user import keeps in /home/alice/.local/share/cayk/user,
-# as cayk user list wrote them, for ssh's configuration to include.
+# as cayk user config wrote them, for ssh's configuration to include.
 
 # yubikey-12345678-9A
 #   Public key: ecdsa-sha2-nistp384 SHA256:l+89x7wj/XG4IjczbvYcLzxDd/q/QjDHmoBR+3i7O2s
@@ -214,7 +243,7 @@ files' names, and everything else is a comment. So the output can be
 saved as a file that `~/.ssh/config` includes:
 
 ```bash
-cayk user list > ~/.ssh/cayk.conf
+cayk user config > ~/.ssh/cayk.conf
 ```
 
 ```
@@ -229,13 +258,14 @@ Include ~/.ssh/cayk.conf
 - **A path with a space in it is in quotes**, as `ssh` takes one
   argument.
 - **A file that is not a certificate is left out**, with its line as a
-  comment. The rest is printed all the same, and `list` then ends with
-  an error that names the file.
+  comment. The rest is printed all the same, and `config` then ends
+  with an error that names the file.
 
 With nothing kept, the output is comments alone. `--store` names
 another folder, as for `import`.
 
-`list` reads what each certificate says and checks no signature:
+`config` and `list` read what each certificate says and check no
+signature:
 `import` checked it, and the host that is signed in to will.
 
 ## What a request does not prove

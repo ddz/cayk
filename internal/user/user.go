@@ -6,8 +6,9 @@
 // shows that the key was generated on the YubiKey and can't leave it,
 // and saves that as a certificate request. import takes the certificate
 // the authority wrapped, which only that YubiKey can open, has the
-// YubiKey open it, and keeps the certificate for ssh. list prints what
-// is kept as a file of ssh's configuration.
+// YubiKey open it, and keeps the certificate for ssh. list prints the
+// files of what is kept, and config prints them as a file of ssh's
+// configuration.
 // docs/cayk-user.md describes them all.
 //
 // The key is one the YubiKey generated already: cayk user makes none.
@@ -43,6 +44,9 @@ for the key in PIV slot 9A of a YubiKey.
       Have the YubiKey open the authority's wrapped certificate, and
       keep the certificate for ssh.
   cayk user list [options]
+      Print the files of the certificates that are kept, a path to a
+      line.
+  cayk user config [options]
       Print the certificates that are kept, as a file of ssh's
       configuration: a CertificateFile line for each, and what it
       says in comments.
@@ -56,10 +60,15 @@ What import keeps is in $XDG_DATA_HOME/cayk/user, which is
 --store or $CAYK_USER_STORE names.
 
 ssh offers a certificate once its configuration names it, which a file
-that list wrote does, included from ~/.ssh/config:
+that config wrote does, included from ~/.ssh/config:
 
-  cayk user list > ~/.ssh/cayk.conf
+  cayk user config > ~/.ssh/cayk.conf
   Include ~/.ssh/cayk.conf
+
+Or an agent holds the certificates with the YubiKey's keys, which
+ssh-add gives it after the PKCS#11 module that reaches them:
+
+  ssh-add -s pkcs11.so $(cayk user list)
 
 "cayk user <command> --help" lists a command's options.
 `
@@ -125,6 +134,8 @@ func (program program) run(arguments []string) int {
 		err = program.importCertificate(arguments[1:])
 	case "list":
 		err = program.list(arguments[1:])
+	case "config":
+		err = program.config(arguments[1:])
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(program.out, usage)
 		return 0
