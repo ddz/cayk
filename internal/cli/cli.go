@@ -1,5 +1,5 @@
-// Package cli is what cayk ca and cayk host share of reading a command
-// line and ending with a status.
+// Package cli is what cayk's commands share of reading a command line
+// and ending with a status.
 package cli
 
 import (

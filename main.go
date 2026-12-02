@@ -1,10 +1,12 @@
-// Command cayk is Cayk's command line: the certificate authority, and
-// the host's side, which keeps a host key in a TPM and asks for its
-// certificate.
+// Command cayk is Cayk's command line: the certificate authority, the
+// host's side, which keeps a host key in a TPM and asks for its
+// certificate, and the user's, which asks for the certificate of a key
+// on a YubiKey.
 //
 // cayk ca verifies certificate requests and signs SSH certificates for
 // them with a key on a YubiKey. cayk host keeps a host's SSH key in its
-// TPM, and asks for its host certificate. Each is a package in
+// TPM, and asks for its host certificate. cayk user asks for a user's
+// certificate for the key in a YubiKey's slot 9A. Each is a package in
 // internal, and docs describes what passes between them.
 //
 // It is at the top of the repository so that go install finds it there:
@@ -17,6 +19,7 @@ import (
 
 	"github.com/ddz/cayk/internal/ca"
 	"github.com/ddz/cayk/internal/host"
+	"github.com/ddz/cayk/internal/user"
 )
 
 const usage = `cayk signs and requests the SSH certificates that Cayk uses.
@@ -27,8 +30,12 @@ const usage = `cayk signs and requests the SSH certificates that Cayk uses.
   cayk host <command>
       On a host with a TPM, keep its SSH host key there: generate,
       public-key, request, import and agent.
+  cayk user <command>
+      For the key in slot 9A of a YubiKey, ask for a user's
+      certificate: public-key, request and import.
 
-"cayk ca help" and "cayk host help" describe the commands.
+"cayk ca help", "cayk host help" and "cayk user help" describe the
+commands.
 `
 
 func main() {
@@ -45,6 +52,8 @@ func run(arguments []string) int {
 		return ca.Run(arguments[1:])
 	case "host":
 		return host.Run(arguments[1:])
+	case "user":
+		return user.Run(arguments[1:])
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(os.Stdout, usage)
 		return 0

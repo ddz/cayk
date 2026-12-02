@@ -10,27 +10,30 @@ not in them.
 
 ## What is here
 
-`cayk` is one Go program with two commands, built from the top of the
+`cayk` is one Go program with three commands, built from the top of the
 repository so that `go install github.com/ddz/cayk@latest` finds it.
 
 | Path | What it is |
 | --- | --- |
-| `main.go` | Dispatches to `cayk ca` and `cayk host` |
+| `main.go` | Dispatches to `cayk ca`, `cayk host` and `cayk user` |
 | `internal/ca` | `cayk ca`: `sign`, `verify`, `public-key`, `init`, and the ledger |
-| `internal/ca/request` | Reads and verifies a user's request |
+| `internal/user` | `cayk user`: `public-key`, `request`, `import`, and its store |
+| `internal/userrequest` | A user's request and its wrapped certificate: the files, `Verify`, `Wrap` and `Open`. `cayk ca` and `cayk user` use it |
+| `internal/pivkey` | Opening a YubiKey's PIV application and asking for its PIN, for `cayk ca` and `cayk user` |
 | `internal/host` | `cayk host`: `generate`, `public-key`, `request`, `import`, `agent` |
 | `internal/hostrequest` | A host's request and its wrapped certificate: the files, `Verify` and `Wrap`. Both commands use it |
 | `internal/tpmkey` | An SSH key kept in a TPM: generate, key file, load, sign. A host's key and a CA's key in a TPM are both one of these |
 | `internal/archive` | The zip archives that requests and wrapped certificates are |
 | `internal/certs` | The pinned Yubico and Apple certificates, and PEM parsing |
-| `internal/cli` | Options, usage filled at 72 columns, and exit statuses, for both commands |
-| `internal/ca/requesttest`, `internal/hostrequest/hostrequesttest` | Made-up requests for tests, with keys in memory |
+| `internal/cli` | Options, usage filled at 72 columns, and exit statuses, for every command |
+| `internal/userrequest/userrequesttest`, `internal/hostrequest/hostrequesttest` | Made-up requests for tests, with keys in memory |
 | `nixos/cayk.nix` | The NixOS module: `programs.cayk` and `services.cayk.host` |
 | `nixos/host.nix`, `nixos/ca.nix`, `nixos/end-to-end.nix` | NixOS VM tests, which are the flake's checks `host`, `ca` and `end-to-end` |
 | `nixos/made-up-tpm.nix` | For those tests: a software TPM whose endorsement key a made-up maker certified |
 | `flake.nix` | `cayk` as a package, the module, the checks and a development shell |
 | `docs/certificate-authority.md` | What `cayk ca` does and how it is used |
 | `docs/host-certificate-request.md` | A host's request, its wrapped certificate, and `cayk host` |
+| `docs/cayk-user.md` | The request `cayk user` makes, its wrapped certificate, and `cayk user` |
 
 ## Building and testing
 
@@ -122,6 +125,20 @@ Things to know:
 - **`cayk ca init` stores the management key where `ykman piv access
   change-management-key --protect` does**, and does not set the flag by
   which `ykman` knows to look there: piv-go has no call for it.
+- **`cayk user`'s document is `docs/cayk-user.md`**, since the branch
+  with the Mac app, `claude/macos`, has a
+  `docs/user-certificate-request.md` for the app's request. That
+  branch still has `internal/ca/request`, which is
+  `internal/userrequest` here.
+- **A request from `cayk user` is known by its lack of an App Attest
+  file**, and its certificate is wrapped for that reason alone. The
+  app's request, which has one, gets its certificate plain as before.
+- **A wrapped user certificate carries the request's attestation
+  file**, so that `import` can make HPKE's `info` with nothing kept
+  from when the request was made.
+- **piv-go's key for a slot is not an `ecdh.KeyExchanger`**: it has
+  `ECDH` and neither `PublicKey` nor `Curve`. `userrequest.Open` takes
+  the public key and a function, and makes one.
 - **piv-go connects to a card exclusively**, by its source, which is
   what makes holding a YubiKey a lock on its ledger.
 
@@ -160,6 +177,22 @@ Linux:
 - An authority in the simulated TPM: it makes its key, signs with it,
   and a second run is refused the key while a first holds it.
 - `cayk ca init` against a made-up card.
+
+**Go tests of `cayk user`**, on a Mac on 2026-12-01 and in `nix build`
+there, against a made-up YubiKey whose key is in memory and whose
+Yubico is made up:
+
+- `request` and `public-key` for keys on P-256 and P-384, a request
+  that `userrequest.Verify` accepts, an RSA key and a key the YubiKey
+  does not attest, which are refused.
+- A certificate wrapped with HPKE, by `cayk ca sign` and by the tests'
+  own authority, that `import` opens and keeps, and the ones it does
+  not: a wrong PIN, a YubiKey with another key, a certificate wrapped
+  for another request, a host's, an expired one, one for another key,
+  and one by another authority than `--authority` names.
+- `cayk ca sign` writing only the wrapped certificate for such a
+  request, recording it, refusing it a second time, and refusing it
+  with `--require-app-attest`.
 
 **Two real user's requests**, saved on 2026-11-23 and 2026-11-24 for a
 key in slot 9A of a YubiKey 5C Nano (firmware 5.7.1, ECDSA P-384), with
@@ -226,6 +259,10 @@ On hardware, where nothing has been tried:
   does a TPM whose EK is not from the standard template.
 - A TPM whose owner hierarchy or endorsement hierarchy has an
   authorization. `cayk host` takes both to be empty.
+- `cayk user` with a YubiKey, on a Mac or on Linux: none of its
+  commands has run against one. That covers piv-go's `Attest` for slot
+  9A, its `ECDH` with a key that asks for a PIN or a touch, and a
+  YubiKey 4, whose attestation `import` reads the PIN policy from.
 - `cayk ca sign`, `public-key` and `init` with a YubiKey: opening it,
   the PIN prompt, the touch, a wrong PIN, and a second run being
   refused the YubiKey while a first holds it.
@@ -236,6 +273,10 @@ On hardware, where nothing has been tried:
 Elsewhere:
 
 - A user certificate `cayk ca sign` made, with sshd.
+- The `CertificateFile` line `cayk user import` prints, with `ssh` and
+  a key it reaches through an agent or a PKCS#11 module.
+- `cayk user` in a VM test, and `nix build` on Linux since `cayk user`
+  was added.
 - The systemd unit in `docs/host-certificate-request.md` for a host
   that is not NixOS. The module's unit, which is checked, is the same
   but for its paths.

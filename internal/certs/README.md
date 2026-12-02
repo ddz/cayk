@@ -18,7 +18,7 @@ with it.
 ## How they are pulled in
 
 - **`cayk ca`**, in Go: `certs.go` makes this folder a package that
-  embeds the files, which `internal/ca/request` imports. Go embeds only
+  embeds the files, which `internal/userrequest` imports. Go embeds only
   files inside a package's own folder, which is why the package is here.
 - **`caykd`**, in Swift:
   `apps/macos/Packages/CaykKit/Sources/CaykKit/Pinned` holds a link to

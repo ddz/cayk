@@ -1,0 +1,168 @@
+// Package user is the cayk user command, which asks a certificate
+// authority for a user's SSH certificate for the key in PIV slot 9A of
+// a YubiKey.
+//
+// public-key prints the key. request has the YubiKey attest it, which
+// shows that the key was generated on the YubiKey and can't leave it,
+// and saves that as a certificate request. import takes the certificate
+// the authority wrapped, which only that YubiKey can open, has the
+// YubiKey open it, and keeps the certificate for ssh.
+// docs/cayk-user.md describes them all.
+//
+// The key is one the YubiKey generated already: cayk user makes none.
+package user
+
+import (
+	"bytes"
+	"crypto"
+	"crypto/x509"
+	"encoding/pem"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+
+	"github.com/go-piv/piv-go/v2/piv"
+
+	"github.com/ddz/cayk/internal/cli"
+	"github.com/ddz/cayk/internal/pivkey"
+	"github.com/ddz/cayk/internal/userrequest"
+)
+
+const usage = `cayk user asks a certificate authority for a user's SSH certificate,
+for the key in PIV slot 9A of a YubiKey.
+
+  cayk user public-key [options]
+      Print the key's public key.
+  cayk user request [options]
+      Save a certificate request for the key, yubikey-<serial>-9A.zip,
+      to take to the authority.
+  cayk user import [options] yubikey-<serial>-9A-cert.zip
+      Have the YubiKey open the authority's wrapped certificate, and
+      keep the certificate for ssh.
+
+The key is one the YubiKey generated, on P-256 or P-384, as "ykman piv
+keys generate" has it do. request asks for no PIN and no touch. import
+asks for what the slot's policies have a use of the key ask for.
+
+What import keeps is in $XDG_DATA_HOME/cayk/user, which is
+~/.local/share/cayk/user unless that is set, or in the folder that
+--store or $CAYK_USER_STORE names.
+
+"cayk user <command> --help" lists a command's options.
+`
+
+// The key is in the PIV slot for authentication.
+var keySlot = piv.SlotAuthentication
+
+const keySlotName = "9A"
+
+// A card is what cayk user asks of a YubiKey's PIV application, which
+// *piv.YubiKey is.
+type card interface {
+	Attest(slot piv.Slot) (*x509.Certificate, error)
+	AttestationCertificate() (*x509.Certificate, error)
+	PrivateKey(slot piv.Slot, public crypto.PublicKey, auth piv.KeyAuth) (crypto.PrivateKey, error)
+	Close() error
+}
+
+// program is the command with what it reaches outside itself, which
+// tests replace.
+type program struct {
+	out, err io.Writer
+	// openCard opens the YubiKey with the given serial number, or
+	// the only one connected when it is 0, and returns its serial
+	// number.
+	openCard func(serial uint32) (card, uint32, error)
+	// askPIN asks whoever is at the terminal for the YubiKey's PIN.
+	askPIN func(serial uint32) (string, error)
+}
+
+// Run runs cayk user with the arguments after those two words, and
+// returns its exit status.
+func Run(arguments []string) int {
+	program := program{
+		out: os.Stdout,
+		err: os.Stderr,
+		openCard: func(serial uint32) (card, uint32, error) {
+			key, serial, err := pivkey.Open(serial)
+			if err != nil {
+				return nil, 0, err
+			}
+			return key, serial, nil
+		},
+		askPIN: pivkey.AskPIN,
+	}
+	return program.run(arguments)
+}
+
+func (program program) run(arguments []string) int {
+	if len(arguments) == 0 {
+		fmt.Fprint(program.err, usage)
+		return 2
+	}
+	var err error
+	switch arguments[0] {
+	case "public-key":
+		err = program.publicKey(arguments[1:])
+	case "request":
+		err = program.request(arguments[1:])
+	case "import":
+		err = program.importCertificate(arguments[1:])
+	case "help", "-h", "-help", "--help":
+		fmt.Fprint(program.out, usage)
+		return 0
+	default:
+		fmt.Fprintf(program.err, "cayk user: there is no command %q\n\n%s", arguments[0], usage)
+		return 2
+	}
+	return cli.Status(program.err, "cayk user", err)
+}
+
+func (program program) flags(name, arguments string) *flag.FlagSet {
+	return cli.Flags(program.err, "cayk user", name, arguments)
+}
+
+// deviceFlag gives a command the option that names a YubiKey.
+func deviceFlag(flags *flag.FlagSet) *uint {
+	return flags.Uint("device", 0, "the serial `number` of the YubiKey, when several are connected")
+}
+
+// open opens the YubiKey, and says what else may hold it when it can't
+// be opened.
+func (program program) open(serial uint32) (card, uint32, error) {
+	card, serial, err := program.openCard(serial)
+	if err != nil {
+		return nil, 0, fmt.Errorf("%v. One program holds a YubiKey at a time: on a Mac, the Cayk app holds the ones connected in it, and makes their requests itself", err)
+	}
+	return card, serial, nil
+}
+
+// requestName is what a request for the key of a YubiKey is named.
+func requestName(serial uint32) string {
+	return fmt.Sprintf("yubikey-%d-%s", serial, keySlotName)
+}
+
+// attest has the YubiKey attest the key in slot 9A, and returns the
+// attestation as a request holds it, the key's certificate and then the
+// one from slot F9 that signed it, with what it says. The YubiKey gives
+// each attestation a serial number of its own, and asks for no PIN.
+func attest(card card, serial uint32) ([]byte, *userrequest.Attested, error) {
+	slot, err := card.Attest(keySlot)
+	if err != nil {
+		return nil, nil, fmt.Errorf("YubiKey %d did not attest a key in slot %s, which it does only for one it generated there, as ykman piv keys generate has it do: %v", serial, keySlotName, err)
+	}
+	signer, err := card.AttestationCertificate()
+	if err != nil {
+		return nil, nil, fmt.Errorf("YubiKey %d gave no certificate from slot F9, which signs its attestations: %v", serial, err)
+	}
+	var file bytes.Buffer
+	for _, certificate := range []*x509.Certificate{slot, signer} {
+		pem.Encode(&file, &pem.Block{Type: "CERTIFICATE", Bytes: certificate.Raw})
+	}
+	attested, err := userrequest.ReadAttestation(file.Bytes())
+	if err != nil {
+		return nil, nil, fmt.Errorf("YubiKey %d: %v", serial, err)
+	}
+	return file.Bytes(), attested, nil
+}

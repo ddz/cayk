@@ -11,9 +11,10 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/ddz/cayk/internal/ca/request"
 	"github.com/ddz/cayk/internal/cli"
 	"github.com/ddz/cayk/internal/hostrequest"
+	"github.com/ddz/cayk/internal/pivkey"
+	"github.com/ddz/cayk/internal/userrequest"
 )
 
 // sign's options that say what goes in a certificate have the letters
@@ -30,8 +31,9 @@ type pending struct {
 	name    string
 	key     ssh.PublicKey
 	comment string
-	// facts are what a user's request attests.
-	facts *request.Facts
+	// user and facts are a user's request and what it attests.
+	user  *userrequest.Files
+	facts *userrequest.Facts
 	// host and hostFacts are a host's request and what it attests,
 	// in place of facts.
 	host      *hostrequest.Request
@@ -184,7 +186,7 @@ func (program program) sign(arguments []string) error {
 			return fmt.Errorf("%s is refused: it is the same request as one before it", location)
 		}
 		seen[facts.AttestationSerial] = true
-		pendings = append(pendings, &pending{location: location, name: files.Name, key: facts.PublicKey, comment: facts.Comment, facts: facts})
+		pendings = append(pendings, &pending{location: location, name: files.Name, key: facts.PublicKey, comment: facts.Comment, user: files, facts: facts})
 	}
 
 	// The ledger is read only now that the authority's YubiKey is
@@ -251,7 +253,7 @@ func (program program) sign(arguments []string) error {
 			certificate.ValidBefore = uint64(now.Unix() + lasts)
 		}
 		if err := certificate.SignCert(rand.Reader, authority.signer); err != nil {
-			return fmt.Errorf("the authority's key did not sign: %v", describeSigningError(err))
+			return fmt.Errorf("the authority's key did not sign: %v", pivkey.DescribeError(err))
 		}
 		serial++
 
@@ -299,6 +301,16 @@ func (program program) sign(arguments []string) error {
 			fmt.Fprintf(program.out, "Signed. The wrapped certificate, which only the request's TPM opens, is %s\n", output)
 			continue
 		}
+		// A request with no App Attest file is cayk user's, whose
+		// certificate goes only to the YubiKey that holds its key.
+		if !request.facts.AppAttested {
+			output, err := writeWrappedUser(request, contents)
+			if err != nil {
+				return fmt.Errorf("%s is recorded as signed, but its wrapped certificate can't be written: %v", request.location, err)
+			}
+			fmt.Fprintf(program.out, "Signed. The wrapped certificate, which only the request's YubiKey opens, is %s\n", output)
+			continue
+		}
 		// Beside the request, named as ssh-keygen names a public
 		// key's certificate.
 		output := filepath.Join(filepath.Dir(request.location), request.name+"-cert.pub")
@@ -308,4 +320,16 @@ func (program program) sign(arguments []string) error {
 		fmt.Fprintf(program.out, "Signed. The certificate is %s\n", output)
 	}
 	return nil
+}
+
+// writeWrappedUser wraps a user's certificate for the key the request
+// attests and saves the wrapped certificate beside the request. The
+// certificate itself is saved nowhere.
+func writeWrappedUser(request *pending, certificate []byte) (string, error) {
+	wrapped, err := userrequest.Wrap(request.user, request.facts, certificate)
+	if err != nil {
+		return "", err
+	}
+	output := filepath.Join(filepath.Dir(request.location), request.name+userrequest.WrappedCertificateSuffix)
+	return output, wrapped.Write(output)
 }
