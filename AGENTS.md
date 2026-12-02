@@ -194,6 +194,17 @@ Yubico is made up:
   request, recording it, refusing it a second time, and refusing it
   with `--require-app-attest`.
 
+**`cayk user` with a real YubiKey, by hand** on a Mac on 2026-12-01,
+with the Cayk app not running: a YubiKey 5C Nano (firmware 5.7.1)
+whose 9A key is ECDSA P-384, with a PIN policy of once and a touch
+policy of always. `public-key` and `request` asked for nothing, and
+`cayk ca verify` took the request against the pinned Yubico
+authorities and refused it with `--require-app-attest`. An authority
+with a key in memory, in a test that is not kept, verified the request
+and wrapped a certificate, and not `cayk ca sign`. `import` asked for
+the PIN on the terminal, opened the certificate with the YubiKey and
+kept it, and `ssh-keygen -L` read what it kept.
+
 **Two real user's requests**, saved on 2026-11-23 and 2026-11-24 for a
 key in slot 9A of a YubiKey 5C Nano (firmware 5.7.1, ECDSA P-384), with
 an App Attest key that Apple attested in its production environment.
@@ -259,10 +270,11 @@ On hardware, where nothing has been tried:
   does a TPM whose EK is not from the standard template.
 - A TPM whose owner hierarchy or endorsement hierarchy has an
   authorization. `cayk host` takes both to be empty.
-- `cayk user` with a YubiKey, on a Mac or on Linux: none of its
-  commands has run against one. That covers piv-go's `Attest` for slot
-  9A, its `ECDH` with a key that asks for a PIN or a touch, and a
-  YubiKey 4, whose attestation `import` reads the PIN policy from.
+- `cayk user` with a YubiKey on Linux, with a key on P-256, with a
+  wrong PIN, with other PIN and touch policies than once and always,
+  and with a YubiKey 4, whose attestation `import` reads the PIN
+  policy from.
+- `cayk ca sign` with a YubiKey answering a request from `cayk user`.
 - `cayk ca sign`, `public-key` and `init` with a YubiKey: opening it,
   the PIN prompt, the touch, a wrong PIN, and a second run being
   refused the YubiKey while a first holds it.
