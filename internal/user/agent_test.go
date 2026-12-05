@@ -93,6 +93,16 @@ func startAgent(t *testing.T, yubiKey *fakeCard, pin, store string, more ...stri
 			yubiKey.closed = false
 			return yubiKey, userrequesttest.Serial, nil
 		},
+		// A YubiKey the agent holds is not one to look at, as one
+		// program holds a YubiKey at a time.
+		eachCard: func(visit func(card card, serial uint32)) []error {
+			if yubiKey == nil || (yubiKey.opens > 0 && !yubiKey.isClosed()) {
+				return nil
+			}
+			yubiKey.looks++
+			visit(yubiKey, userrequesttest.Serial)
+			return nil
+		},
 		askPIN: func(uint32) (string, error) { return "", errors.New("the agent asked on the terminal") },
 		agentPIN: func(uint32) (string, error) {
 			running.events.add("PIN")
@@ -240,6 +250,61 @@ func TestTheAgentOffersAKeyBeforeItHasACertificate(t *testing.T) {
 	keepKeyAlone(t, store, requestName9A)
 	if offered, err := running.List(); err != nil || len(offered) != 1 || offered[0].Format != ssh.KeyAlgoECDSA256 {
 		t.Errorf("with a certificate for another key it offers %v: %v", offered, err)
+	}
+}
+
+func TestTheAgentFindsAYubiKeyThatIsConnected(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "store")
+	card := newCard(t, elliptic.P256())
+	// It has no key in slot 9A yet.
+	card.noKey = true
+	running := startAgent(t, card, rightPIN, store)
+
+	for range 2 {
+		if offered, err := running.List(); err != nil || len(offered) != 0 {
+			t.Fatalf("it offers %v: %v", offered, err)
+		}
+	}
+	if said := strings.Count(running.err.String(), "YubiKey 12345678 is not offered"); said != 1 {
+		t.Errorf("it said %d times that the YubiKey has no key: %s", said, running.err.String())
+	}
+
+	// Once it has made one, the key is kept and offered, with
+	// nothing run for it.
+	card.noKey = false
+	offered, err := running.List()
+	if err != nil || len(offered) != 1 || offered[0].Comment != "Authentication 9A (YubiKey 12345678)" {
+		t.Fatalf("it offers %v: %v", offered, err)
+	}
+	key, _ := ssh.NewPublicKey(card.yubiKey.Key.Public())
+	kept, err := os.ReadFile(filepath.Join(store, requestName9A+".pub"))
+	if err != nil || string(kept) != string(publicKeyLine(key, "Authentication 9A (YubiKey 12345678)")) {
+		t.Errorf("it kept %q: %v", kept, err)
+	}
+	if !strings.Contains(running.err.String(), "Found YubiKey 12345678") {
+		t.Errorf("nothing said it was found: %s", running.err.String())
+	}
+	plain := identity(t, offered[0])
+	signature, err := running.Sign(plain, []byte("data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plain.Verify([]byte("data"), signature); err != nil {
+		t.Errorf("the signature does not verify: %v", err)
+	}
+	// A YubiKey whose key is kept is asked no more than who it is.
+	attested := card.attests
+	if _, err := running.List(); err != nil || card.attests != attested {
+		t.Errorf("it had the YubiKey attest again: %v", err)
+	}
+}
+
+func TestTheAgentFindsAYubiKeyWhenItStarts(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "store")
+	running := startAgent(t, newCard(t, elliptic.P384()), rightPIN, store)
+
+	if !strings.Contains(running.out.String(), requestName9A+": ecdsa-sha2-nistp384 SHA256:") || !strings.Contains(running.out.String(), "key alone, with no certificate yet") {
+		t.Errorf("it does not say it offers the YubiKey's key: %s", running.out.String())
 	}
 }
 
@@ -401,7 +466,8 @@ func TestWhatTheAgentDoesNotSign(t *testing.T) {
 func TestTheAgentOffersWhatIsKeptWhenItIsAsked(t *testing.T) {
 	store := t.TempDir()
 	card := newCard(t, elliptic.P256())
-	running := startAgent(t, card, rightPIN, store)
+	// No YubiKey is connected, so the agent finds none.
+	running := startAgent(t, nil, rightPIN, store)
 
 	if offered, err := running.List(); err != nil || len(offered) != 0 {
 		t.Fatalf("with nothing kept it offers %v: %v", offered, err)

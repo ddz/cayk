@@ -26,8 +26,13 @@ import (
 // and signs with the key on the YubiKey it is named for.
 //
 // It reads the store whenever it is asked what it holds, so a key or a
-// certificate that is kept while it runs is offered from then on.
-// It opens a YubiKey only to sign, and lets go of it once it has gone
+// certificate that is kept while it runs is offered from then on. And
+// it looks first at the YubiKeys that are connected, and keeps the key
+// of one it has no key of, so that a YubiKey is offered with nothing
+// run for it beforehand. A YubiKey whose key is kept is asked who it is
+// and no more.
+//
+// It holds a YubiKey only to sign, and lets go of it once it has gone
 // unused for a while, since one program holds a YubiKey at a time.
 
 // The agent's socket, in the store unless told otherwise.
@@ -78,6 +83,9 @@ type userAgent struct {
 	// asked for one touch at a time.
 	mutex sync.Mutex
 	held  map[uint32]*held
+	// passed are the YubiKeys that were found to have no key to
+	// offer, which is said once for each.
+	passed map[uint32]bool
 	// endNotice takes down the notice that a YubiKey waits for a
 	// touch, while one is shown.
 	endNotice func()
@@ -93,6 +101,53 @@ func serialOf(name string) (uint32, bool) {
 		return 0, false
 	}
 	return serial, true
+}
+
+// find looks at the YubiKeys that are connected, for one the store has
+// no key of. It looks at none while a signature is being made, which
+// may be waiting for a touch: whoever asks what is offered is not kept
+// waiting for that.
+func (keys *userAgent) find() []error {
+	if !keys.mutex.TryLock() {
+		return nil
+	}
+	defer keys.mutex.Unlock()
+	return keys.program.find(keys.store, keys.passed)
+}
+
+// find looks at the YubiKeys that are connected, and keeps the public
+// key of each that the store has none of, as cayk user public-key
+// would. A YubiKey whose key is kept already is asked its serial number
+// and no more. It returns what it could not open, which a YubiKey that
+// another program holds is among.
+//
+// A YubiKey with no key to offer is looked at again the next time,
+// since it may have made one, and said once: passed are the ones that
+// were said.
+func (program program) find(store *store, passed map[uint32]bool) []error {
+	return program.eachCard(func(card card, serial uint32) {
+		name := requestName(serial)
+		if _, err := os.Stat(store.publicKeyFile(name)); err == nil {
+			return
+		}
+		pass := func(err error) {
+			if !passed[serial] {
+				fmt.Fprintf(program.err, "cayk user: YubiKey %d is not offered: %v\n", serial, err)
+			}
+			passed[serial] = true
+		}
+		_, key, err := attestedKey(card, serial)
+		if err != nil {
+			pass(err)
+			return
+		}
+		comment, _ := program.comment("", serial)
+		if err := program.keepKey(store, serial, publicKeyLine(key, comment)); err != nil {
+			pass(err)
+			return
+		}
+		fmt.Fprintf(program.err, "Found YubiKey %d, whose key in slot %s is kept as %s and offered from now on.\n", serial, keySlotName, store.publicKeyFile(name))
+	})
 }
 
 // usable are the keys in the store that the agent can sign with: the
@@ -124,6 +179,7 @@ func (key keptKey) offered(now time.Time) *ssh.Certificate {
 // List offers each key, after its certificate when it has one that is
 // valid now.
 func (keys *userAgent) List() ([]*agent.Key, error) {
+	keys.find()
 	usable, err := keys.usable()
 	if err != nil {
 		return nil, err
@@ -338,7 +394,12 @@ func (program program) agent(arguments []string) error {
 	if err != nil {
 		return err
 	}
-	keys := &userAgent{program: program, store: store, hold: *hold, held: map[uint32]*held{}}
+	keys := &userAgent{program: program, store: store, hold: *hold, held: map[uint32]*held{}, passed: map[uint32]bool{}}
+	// A YubiKey that can't be looked at is said now, and each time
+	// the agent is started, not each time ssh asks.
+	for _, err := range keys.find() {
+		fmt.Fprintf(program.err, "cayk user: %v. One program holds a YubiKey at a time, and a YubiKey that another holds is not looked at\n", err)
+	}
 	// What is wrong with the store is said now, not to the first ssh
 	// that asks.
 	usable, err := keys.usable()
@@ -357,7 +418,7 @@ func (program program) agent(arguments []string) error {
 
 	fmt.Fprintf(program.out, "Agent for the keys and certificates in %s\n", store.folder)
 	if len(usable) == 0 {
-		fmt.Fprintln(program.out, "  None yet: what cayk user public-key, request and import keep is offered from then on")
+		fmt.Fprintln(program.out, "  None yet: a YubiKey that is connected while the agent runs is offered from then on, if it has a key in slot "+keySlotName)
 	}
 	now := program.now()
 	for _, key := range usable {

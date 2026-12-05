@@ -64,6 +64,34 @@ func Open(serial uint32) (*piv.YubiKey, uint32, error) {
 	return opened[0], serials[0], nil
 }
 
+// Each opens every connected YubiKey that no other program holds, one
+// after another, and gives each to visit with its serial number, for
+// as long as visit runs. It returns what it could not open.
+func Each(visit func(key *piv.YubiKey, serial uint32)) []error {
+	readers, err := piv.Cards()
+	if err != nil {
+		return []error{fmt.Errorf("smart cards can't be listed: %v", err)}
+	}
+	var failures []error
+	for _, reader := range readers {
+		if !strings.Contains(strings.ToLower(reader), "yubikey") {
+			continue
+		}
+		key, err := piv.Open(reader)
+		if err != nil {
+			failures = append(failures, fmt.Errorf("%s can't be opened: %v", reader, err))
+			continue
+		}
+		if serial, err := key.Serial(); err != nil {
+			failures = append(failures, fmt.Errorf("%s gives no serial number: %v", reader, err))
+		} else {
+			visit(key, serial)
+		}
+		key.Close()
+	}
+	return failures
+}
+
 var errNoTerminal = errors.New("there is no terminal to ask for the PIN on")
 
 // AskPIN reads the PIN from the terminal, without showing it. It is

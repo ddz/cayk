@@ -66,9 +66,11 @@ What they keep is in $XDG_DATA_HOME/cayk/user, which is
 ~/.local/share/cayk/user unless that is set, or in the folder that
 --store or $CAYK_USER_STORE names.
 
-A key is of use before it has a certificate, as any SSH key is: agent
-offers it from when public-key or request keeps it, and with its
-certificate from when import keeps that. ssh uses the agent and the
+A key is of use before it has a certificate, as any SSH key is. agent
+and config look at the YubiKeys that are connected and keep the public
+key of each, as public-key does, so nothing is run for a YubiKey first.
+agent offers a key from then on, and with its certificate from when
+import keeps that. ssh uses the agent and the
 keys once its configuration names them, which a file that config wrote
 does, included from ~/.ssh/config:
 
@@ -111,6 +113,10 @@ type program struct {
 	// the only one connected when it is 0, and returns its serial
 	// number.
 	openCard func(serial uint32) (card, uint32, error)
+	// eachCard opens every connected YubiKey that no other program
+	// holds, one after another, for as long as visit runs, and
+	// returns what it could not open.
+	eachCard func(visit func(card card, serial uint32)) []error
 	// askPIN asks whoever is at the terminal for the YubiKey's PIN.
 	askPIN func(serial uint32) (string, error)
 	// agentPIN asks for the PIN as the agent does, which may have
@@ -136,6 +142,9 @@ func Run(arguments []string) int {
 				return nil, 0, err
 			}
 			return key, serial, nil
+		},
+		eachCard: func(visit func(card card, serial uint32)) []error {
+			return pivkey.Each(func(key *piv.YubiKey, serial uint32) { visit(key, serial) })
 		},
 		askPIN:   pivkey.AskPIN,
 		agentPIN: pivkey.AskPINUnattended,

@@ -38,6 +38,9 @@ type fakeCard struct {
 	// prompts counts how often the PIN was asked for, and opens how
 	// often the YubiKey was opened.
 	prompts, opens int
+	// looks counts how often the agent looked at the YubiKey to see
+	// who it is, and attests how often it attested its key.
+	looks, attests int
 	closed         bool
 	// verified is whether the PIN was given since it was opened,
 	// which a slot whose PIN policy is once asks for no more of.
@@ -52,6 +55,7 @@ func (card *fakeCard) Attest(slot piv.Slot) (*x509.Certificate, error) {
 	if card.noKey {
 		return nil, errors.New("smart card error 6a80: incorrect parameter in command data field")
 	}
+	card.attests++
 	return card.yubiKey.Attest(), nil
 }
 
@@ -145,6 +149,12 @@ func command(t *testing.T, yubiKey *fakeCard, pin string, arguments ...string) *
 			yubiKey.opens++
 			yubiKey.closed = false
 			return yubiKey, userrequesttest.Serial, nil
+		},
+		eachCard: func(visit func(card card, serial uint32)) []error {
+			if yubiKey != nil {
+				visit(yubiKey, userrequesttest.Serial)
+			}
+			return nil
 		},
 		askPIN: func(uint32) (string, error) { return pin, nil },
 		now:    time.Now,
@@ -644,6 +654,29 @@ func TestConfigLeavesOutAFileThatIsNotACertificate(t *testing.T) {
 	}
 	if got := directives(run.out.String()); len(got) != 3 || !strings.Contains(got[2], "yubikey-11111111-9A-cert.pub") {
 		t.Errorf("the directives are %q", got)
+	}
+}
+
+func TestConfigFindsAYubiKeyThatIsConnected(t *testing.T) {
+	store := filepath.Join(t.TempDir(), "store")
+	card := newCard(t, elliptic.P256())
+
+	run := command(t, card, "", "config", "--store", store)
+
+	want := []string{"IdentityAgent " + filepath.Join(store, "agent.sock"), "IdentityFile " + filepath.Join(store, requestName9A+".pub")}
+	if got := directives(run.out.String()); run.status != 0 || strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Errorf("status %d, and the directives are %q: %s", run.status, got, run.err.String())
+	}
+	// What it found is said apart from ssh's configuration.
+	if !strings.Contains(run.err.String(), "Found YubiKey 12345678") || strings.Contains(run.out.String(), "Found") {
+		t.Errorf("it said %q", run.err.String())
+	}
+
+	// One with no key to offer is configured nothing for.
+	card.noKey = true
+	run = command(t, card, "", "config", "--store", filepath.Join(t.TempDir(), "store"))
+	if run.status != 0 || len(directives(run.out.String())) != 0 || !strings.Contains(run.err.String(), "YubiKey 12345678 is not offered") {
+		t.Errorf("status %d: %s%s", run.status, run.out.String(), run.err.String())
 	}
 }
 

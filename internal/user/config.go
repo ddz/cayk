@@ -199,6 +199,10 @@ func (program program) config(arguments []string) error {
 	if err != nil {
 		return err
 	}
+	// A YubiKey that is connected and has a key is configured for,
+	// with nothing run for it beforehand. One that can't be opened,
+	// as the agent's own can't while it signs, is passed over.
+	program.find(store, map[uint32]bool{})
 	found, err := store.keys()
 	if err != nil {
 		return err

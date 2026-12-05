@@ -173,9 +173,16 @@ Things to know:
   what went wrong goes to standard error. Its output is redirected to
   a file that `ssh` reads.
 - **`cayk user agent` goes by the public key files in the store** for
-  what it offers, with a certificate or without, since listing must
-  open no YubiKey. So `public-key` and `request` keep that file, which
-  only `import` did at first.
+  what it offers, with a certificate or without, so that listing has
+  no YubiKey attest. So `public-key` and `request` keep that file,
+  which only `import` did at first, and `agent` and `config` keep it
+  for a connected YubiKey the store has none for. That was added
+  after a first run on Linux, where an agent started before
+  `public-key` was run offered nothing.
+- **The agent opens each connected YubiKey whenever it is asked what
+  it offers**, for its serial number, and lets go at once. It does not
+  while it signs: it could not open the one it holds, and whoever
+  asks is not to wait for a touch.
 - **Go's SSH agent server gives `Sign` the key as the bytes the client
   sent**, an `*agent.Key` and not a parsed key or certificate. The
   agent parses it to find a certificate's key.
@@ -283,6 +290,13 @@ Yubico is made up:
   agent, each key and its certificate, the socket `--socket` names,
   and a certificate for another key as a comment.
 
+- Finding a YubiKey, added on 2026-12-05: the agent keeping and
+  offering the key of a made-up YubiKey that is connected when it
+  starts, or that makes a key while it runs, saying once of one with
+  no key that it is not offered, and having a YubiKey whose key is
+  kept attest nothing. `config` doing the same for one that is
+  connected, and saying so on standard error.
+
 - Askpass, added on 2026-12-05, with shell scripts as the program:
   the PIN as the first line of what it prints, `SSH_ASKPASS_PROMPT`
   not set for the PIN, though the test has it set, and `none` for a
@@ -367,6 +381,13 @@ what `config` printed as its whole configuration and
 `IdentitiesOnly`, signed in twice to an sshd 10.6p1 whose
 `authorized_keys` had the key: sshd accepted the plain key each time,
 and the PIN was asked for before the first alone.
+
+**`agent` and `config` finding a real YubiKey, by hand** on a Mac on
+2026-12-05, with the same YubiKey and stores that were not there:
+`config` kept the key, said on standard error that it found the
+YubiKey, and printed the lines for it. `agent` did the same when it
+started, listed the key as its own output, and `ssh-add -l` through it
+listed the key twice running.
 
 **Two real user's requests**, saved on 2026-11-23 and 2026-11-24 for a
 key in slot 9A of a YubiKey 5C Nano (firmware 5.7.1, ECDSA P-384), with
@@ -455,6 +476,8 @@ Elsewhere:
   that way, or that `CertificateFile` names.
 - `cayk user agent` letting go of a real YubiKey after `--hold`, and
   with an askpass program that is not a script written for the test.
+- `agent` and `config` finding a real YubiKey on Linux, and one that
+  is connected while the agent runs.
 - Askpass with `SSH_ASKPASS_REQUIRE` and a real YubiKey, and with
   `ssh-askpass` on Linux.
 - `cayk user` in a VM test, and `nix build` on Linux since `cayk user`

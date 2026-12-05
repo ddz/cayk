@@ -103,15 +103,26 @@ keeps that line in the store as `yubikey-<serial>-9A.pub`. It asks for
 no PIN and no touch, and takes `--device`, `--comment` and `--store` as
 `request` does. `request` keeps the same file.
 
-From then on `cayk user agent` offers the key and signs with it, and
-`cayk user config` prints the configuration that has `ssh` use it.
-Once `import` keeps a certificate for the key, both go on with the
+`cayk user agent` offers the key and signs with it, and `cayk user
+config` prints the configuration that has `ssh` use it. Neither needs
+`public-key` run first: each looks at the YubiKeys that are connected,
+and keeps the key of one the store has no key of, as `public-key`
+would, with the comment it gives unless told otherwise. The agent
+looks when it starts and each time it is asked what it offers, so a
+YubiKey that is connected while it runs is offered from then on. Once
+`import` keeps a certificate for the key, both go on with the
 certificate as well, and nothing else changes.
 
-The file is what the agent goes by, so that it opens no YubiKey to say
-what it offers. A YubiKey that has made a new key since is told to
-`cayk user` by `public-key` or `request`, which keep the new one. A
-certificate for the old key is then offered no longer.
+A YubiKey that another program holds is not looked at, since one
+program holds a YubiKey at a time. A YubiKey with no key in slot 9A
+that it generated, or with one that is not on P-256 or P-384, is not
+offered, and the agent says so once.
+
+The file is what the agent goes by for a YubiKey it has looked at
+before, which it then asks its serial number and no more. A YubiKey
+that has made a new key since is told to `cayk user` by `public-key`
+or `request`, which keep the new one. A certificate for the old key is
+then offered no longer.
 
 ## The files
 
@@ -346,7 +357,9 @@ one. A key with no certificate yet is offered alone, and so is one
 whose certificate has expired, or is for another key. It reads the
 store each time it is asked, so a key that `public-key` or `request`
 keeps while the agent runs, and a certificate that `import` keeps, are
-offered from then on, and it opens no YubiKey to say what it offers.
+offered from then on. Before it does, it looks at the YubiKeys that
+are connected and keeps the key of one that is new to it, as described
+under [The key before it has a certificate](#the-key-before-it-has-a-certificate).
 
 It signs with the key in slot 9A of the YubiKey a key's file is named
 for, which must be connected, and must still hold that key. It signs
