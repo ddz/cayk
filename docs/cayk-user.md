@@ -413,6 +413,23 @@ and there is no terminal: then `ssh-askpass` is tried. And OpenSSH's
 agent never asks on a terminal, where this one does when it has no
 program to ask with.
 
+For GNOME, the flake has a program to name, `gnome-ssh-askpass4`,
+which is OpenSSH's own, from the `contrib` folder of its source. It
+asks through the prompt that GNOME Shell shows itself, and knows
+`SSH_ASKPASS_PROMPT`. Its notice has two buttons, and either does
+nothing but dismiss it. On NixOS, with the flake as `cayk`:
+
+```nix
+programs.ssh.askPassword =
+  let
+    askpass = cayk.packages.${pkgs.stdenv.hostPlatform.system}.gnome-ssh-askpass4;
+  in
+  "${askpass}/libexec/gnome-ssh-askpass4";
+```
+
+That sets `SSH_ASKPASS` for a session, and so for an agent started
+in one.
+
 ### Holding the YubiKey
 
 One program holds a YubiKey at a time. The agent opens a YubiKey when

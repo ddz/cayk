@@ -31,7 +31,7 @@ repository so that `go install github.com/ddz/cayk@latest` finds it.
 | `nixos/cayk.nix` | The NixOS module: `programs.cayk` and `services.cayk.host` |
 | `nixos/host.nix`, `nixos/ca.nix`, `nixos/end-to-end.nix` | NixOS VM tests, which are the flake's checks `host`, `ca` and `end-to-end` |
 | `nixos/made-up-tpm.nix` | For those tests: a software TPM whose endorsement key a made-up maker certified |
-| `flake.nix` | `cayk` as a package, the module, the checks and a development shell |
+| `flake.nix` | `cayk` as a package, the module, the checks, a development shell and, on Linux, `gnome-ssh-askpass4` |
 | `docs/certificate-authority.md` | What `cayk ca` does and how it is used |
 | `docs/host-certificate-request.md` | A host's request, its wrapped certificate, and `cayk host` |
 | `docs/cayk-user.md` | The request `cayk user` makes, its wrapped certificate, and `cayk user` |
@@ -480,6 +480,11 @@ Elsewhere:
   is connected while the agent runs.
 - Askpass with `SSH_ASKPASS_REQUIRE` and a real YubiKey, and with
   `ssh-askpass` on Linux.
+- The flake's `gnome-ssh-askpass4`, which was added on 2026-12-05 and
+  has only been evaluated, on a Mac: building it, GNOME Shell showing
+  its prompt, and whether a notice leaves the screen when the agent
+  stops the program, since the prompt is the Shell's and not the
+  program's.
 - `cayk user` in a VM test, and `nix build` on Linux since `cayk user`
   was added.
 - The systemd unit in `docs/host-certificate-request.md` for a host

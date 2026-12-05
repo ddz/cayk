@@ -62,14 +62,48 @@
             mainProgram = "cayk";
           };
         };
+
+      # An askpass program for GNOME, which `cayk user agent` can ask
+      # for a PIN with: SSH_ASKPASS names its
+      # libexec/gnome-ssh-askpass4. It is from the contrib folder of
+      # OpenSSH's source, as nixpkgs' openssh-askpass is, which builds
+      # the one for GTK 3 from there. This one asks through GCR's
+      # system prompt, which GNOME Shell shows as its own, so it does
+      # not take the keyboard as the others do.
+      gnome-ssh-askpass4' =
+        pkgs:
+        pkgs.openssh-askpass.overrideAttrs (old: {
+          pname = "gnome-ssh-askpass4";
+          buildInputs = [
+            pkgs.gcr_4
+            pkgs.glib
+          ];
+          makeFlags = "gnome-ssh-askpass4";
+          installPhase = ''
+            runHook preInstall
+            mkdir -p $out/libexec
+            cp -a gnome-ssh-askpass4 $out/libexec/gnome-ssh-askpass4
+            runHook postInstall
+          '';
+          meta = old.meta // {
+            description = "A passphrase dialog for OpenSSH that GNOME Shell shows";
+            platforms = pkgs.lib.platforms.linux;
+          };
+        });
     in
     {
       # `nix build` builds cayk, and `nix shell` starts a shell with it
       # on the path.
-      packages = forAllSystems (pkgs: rec {
-        cayk = cayk' pkgs;
-        default = cayk;
-      });
+      packages = forAllSystems (
+        pkgs:
+        rec {
+          cayk = cayk' pkgs;
+          default = cayk;
+        }
+        // nixpkgs.lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+          gnome-ssh-askpass4 = gnome-ssh-askpass4' pkgs;
+        }
+      );
 
       # A NixOS module. `programs.cayk.enable = true` puts cayk on the
       # system's path, as for a host that is a certificate authority.
