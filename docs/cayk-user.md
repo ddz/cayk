@@ -116,7 +116,8 @@ certificate as well, and nothing else changes.
 A YubiKey that another program holds is not looked at, since one
 program holds a YubiKey at a time. A YubiKey with no key in slot 9A
 that it generated, or with one that is not on P-256 or P-384, is not
-offered, and the agent says so once.
+offered, and nothing is said of it: `cayk user public-key` says what
+is wrong with such a YubiKey.
 
 The file says which key a YubiKey is expected to have, and the agent
 offers it once it has seen that key on the YubiKey. A YubiKey that
@@ -348,8 +349,8 @@ that is offered, and the socket it answers on.
 
 ```
 Store: /home/alice/.local/share/cayk/user
-Key: yubikey-12345678-9A ecdsa-sha2-nistp384 SHA256:...
-Certificate: yubikey-12345678-9A: alice@example.com, serial 9, expiration 2027-06-01T00:00:00Z
+Key: ecdsa-sha2-nistp384 SHA256:...
+Certificate: alice@example.com, serial 9, expiration 2027-06-01T00:00:00Z
 Socket: /run/user/1000/cayk/user-agent.sock
 ```
 
@@ -381,9 +382,10 @@ one that is new to it, as described under
 A key is offered once the agent has its YubiKey open and has seen that
 key in slot 9A, so what it offers, it can sign with. A key whose
 YubiKey is not connected, or is held by another program, or has
-another key in the slot now, is not offered, and the agent says why
-where it was started, once until that changes. Seeing the key asks
-for no PIN and no touch.
+another key in the slot now, is not offered. The agent says nothing
+of that until it is asked to sign with such a key, when it says why
+not where it was started. Seeing the key asks for no PIN and no
+touch.
 
 It signs with the key in slot 9A of the YubiKey a key's file is named
 for. It signs with no other key, and takes none: `ssh-add` adds

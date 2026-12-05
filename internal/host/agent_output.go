@@ -22,10 +22,6 @@ import (
 // journal: a fact to a line, as cayk user agent prints them, and
 // nothing while it runs.
 
-// keyLabel is what the host key is called, where cayk user agent has
-// the name of a key's files.
-const keyLabel = "host"
-
 // What it starts with, on standard output, in this order.
 
 // printStore is the folder the host key and its certificate are in.
@@ -35,7 +31,7 @@ func (program program) printStore(folder string) {
 
 // printKey is the host key.
 func (program program) printKey(key ssh.PublicKey) {
-	fmt.Fprintf(program.out, "Key: %s %s %s\n", keyLabel, key.Type(), ssh.FingerprintSHA256(key))
+	fmt.Fprintf(program.out, "Key: %s %s\n", key.Type(), ssh.FingerprintSHA256(key))
 }
 
 // printCertificate is the certificate sshd is given to offer. One with
@@ -53,8 +49,8 @@ func (program program) printCertificate(certificate *ssh.Certificate) {
 	identity := strings.Join(strings.Fields(certificate.KeyId), " ")
 
 	fmt.Fprintf(program.out,
-		"Certificate: %s: %s, serial %d, expiration %s\n",
-		keyLabel, identity, certificate.Serial, expiration)
+		"Certificate: %s, serial %d, expiration %s\n",
+		identity, certificate.Serial, expiration)
 }
 
 // printSocket is where the agent answers.
@@ -74,8 +70,8 @@ func (program program) printSSHDConfiguration(path string) {
 // same, with the key alone.
 func (program program) printCertificateNotOffered(err error) {
 	fmt.Fprintf(program.err,
-		"cayk host: %s: certificate not offered: %v\n",
-		keyLabel, err)
+		"cayk host: certificate not offered: %v\n",
+		err)
 }
 
 // What it writes in sshd's configuration, as a comment, in place of a

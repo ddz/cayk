@@ -180,7 +180,7 @@ func TestTheAgentOffersACertificateAndSignsWithTheYubiKey(t *testing.T) {
 	if running.err.String() != "" {
 		t.Errorf("the agent said %q", running.err.String())
 	}
-	for _, want := range []string{"Store: " + store + "\n", "Key: " + requestName9A + " ecdsa-sha2-nistp384 SHA256:", "Certificate: " + requestName9A + ": alice@example.com, serial 9, expiration ", "Z\nSocket: "} {
+	for _, want := range []string{"Store: " + store + "\n", "Key: ecdsa-sha2-nistp384 SHA256:", "Certificate: alice@example.com, serial 9, expiration ", "Z\nSocket: "} {
 		if !strings.Contains(running.out.String(), want) {
 			t.Errorf("the output lacks %q: %s", want, running.out.String())
 		}
@@ -246,8 +246,9 @@ func TestTheAgentFindsAYubiKeyThatIsConnected(t *testing.T) {
 			t.Fatalf("it offers %v: %v", offered, err)
 		}
 	}
-	if said := strings.Count(running.err.String(), "YubiKey 12345678: not offered"); said != 1 {
-		t.Errorf("it said %d times that the YubiKey has no key: %s", said, running.err.String())
+	// Nothing is said of a YubiKey with no key to offer.
+	if running.err.String() != "" {
+		t.Errorf("the agent said %q", running.err.String())
 	}
 
 	// Once it has made one, the key is kept and offered, with
@@ -262,8 +263,8 @@ func TestTheAgentFindsAYubiKeyThatIsConnected(t *testing.T) {
 	if err != nil || string(kept) != string(publicKeyLine(key, "Authentication 9A (YubiKey 12345678)")) {
 		t.Errorf("it kept %q: %v", kept, err)
 	}
-	if !strings.Contains(running.err.String(), "YubiKey 12345678: kept key SHA256:") {
-		t.Errorf("nothing said it was found: %s", running.err.String())
+	if running.err.String() != "" {
+		t.Errorf("the agent said %q", running.err.String())
 	}
 	plain := identity(t, offered[0])
 	signature, err := running.Sign(plain, []byte("data"))
@@ -284,7 +285,7 @@ func TestTheAgentFindsAYubiKeyWhenItStarts(t *testing.T) {
 	store := filepath.Join(t.TempDir(), "store")
 	running := startAgent(t, newCard(t, elliptic.P384()), rightPIN, store)
 
-	if !strings.Contains(running.out.String(), "Key: "+requestName9A+" ecdsa-sha2-nistp384 SHA256:") || strings.Contains(running.out.String(), "Certificate:") {
+	if !strings.Contains(running.out.String(), "Key: ecdsa-sha2-nistp384 SHA256:") || strings.Contains(running.out.String(), "Certificate:") {
 		t.Errorf("it does not say it offers the YubiKey's key: %s", running.out.String())
 	}
 }
@@ -437,7 +438,7 @@ func TestWhatTheAgentDoesNotSign(t *testing.T) {
 		}
 		_, err = running.Sign(keptKeyOf(t, store), []byte("data"))
 
-		if err == nil || !strings.Contains(running.err.String(), requestName9A+": not offered: the key now in slot 9A of YubiKey 12345678 is another than the one kept for it") {
+		if err == nil || !strings.Contains(running.err.String(), "cayk user: the key now in slot 9A of YubiKey 12345678 is another than the one kept for it") {
 			t.Errorf("it signed, or did not say why not: %v: %s", err, running.err.String())
 		}
 		if !other.closed || other.prompts != 0 {
@@ -469,12 +470,14 @@ func TestWhatTheAgentDoesNotSign(t *testing.T) {
 		if err != nil || len(offered) != 0 {
 			t.Errorf("it offers %v: %v", offered, err)
 		}
-		// Why not is said once, and not each time ssh asks.
-		running.List()
+		// Nothing is said of it until it is signed with.
+		if running.err.String() != "" {
+			t.Errorf("the agent said %q", running.err.String())
+		}
 		_, err = running.Sign(keptKeyOf(t, store), []byte("data"))
 
-		if err == nil || strings.Count(running.err.String(), requestName9A+": not offered: ") != 1 || !strings.Contains(running.err.String(), "is not connected") {
-			t.Errorf("it signed, or did not say why not once: %v: %s", err, running.err.String())
+		if err == nil || !strings.Contains(running.err.String(), "is not connected") {
+			t.Errorf("it signed, or did not say why not: %v: %s", err, running.err.String())
 		}
 	})
 	t.Run("and what it does not do", func(t *testing.T) {

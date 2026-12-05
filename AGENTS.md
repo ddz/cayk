@@ -305,7 +305,7 @@ Yubico is made up:
 - Offering what is connected, and letting go, added on 2026-12-05: a
   key offered once its YubiKey is opened and seen to have it, with no
   PIN asked for, and the YubiKey held from then on. A key not offered,
-  with why said once, when its YubiKey is not connected, is taken out
+  with nothing said, when its YubiKey is not connected, is taken out
   while it is held, or has another key. Every YubiKey let go of at
   `ssh-add -D` and at a hangup signal, and opened again the next time
   the agent is asked what it offers.
@@ -320,10 +320,10 @@ Yubico is made up:
 
 - Finding a YubiKey, added on 2026-12-05: the agent keeping and
   offering the key of a made-up YubiKey that is connected when it
-  starts, or that makes a key while it runs, saying once of one with
-  no key that it is not offered, and having a YubiKey whose key is
-  kept attest nothing. `config` doing the same for one that is
-  connected, and saying so on standard error.
+  starts, or that makes a key while it runs, offering nothing of one
+  with no key, and having a YubiKey whose key is kept attest nothing.
+  `config` doing the same for one that is connected. Neither says
+  anything of what it finds.
 
 - Askpass, added on 2026-12-05, with shell scripts as the program:
   the PIN as the first line of what it prints, `SSH_ASKPASS_PROMPT`

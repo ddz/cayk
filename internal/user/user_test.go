@@ -672,15 +672,15 @@ func TestConfigFindsAYubiKeyThatIsConnected(t *testing.T) {
 	if got := directives(run.out.String()); run.status != 0 || strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("status %d, and the directives are %q: %s", run.status, got, run.err.String())
 	}
-	// What it found is said apart from ssh's configuration.
-	if !strings.Contains(run.err.String(), "YubiKey 12345678: kept key SHA256:") || strings.Contains(run.out.String(), "kept key") {
+	// Nothing is said of what it found.
+	if run.err.String() != "" {
 		t.Errorf("it said %q", run.err.String())
 	}
 
 	// One with no key to offer is configured nothing for.
 	card.noKey = true
 	run = command(t, card, "", "config", "--store", filepath.Join(t.TempDir(), "store"))
-	if run.status != 0 || len(directives(run.out.String())) != 0 || !strings.Contains(run.err.String(), "YubiKey 12345678: not offered") {
+	if run.status != 0 || len(directives(run.out.String())) != 0 || run.err.String() != "" {
 		t.Errorf("status %d: %s%s", run.status, run.out.String(), run.err.String())
 	}
 }

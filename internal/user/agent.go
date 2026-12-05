@@ -77,12 +77,6 @@ type userAgent struct {
 	// asked for one touch at a time.
 	mutex sync.Mutex
 	held  map[uint32]*held
-	// passed are the YubiKeys that were found to have no key to
-	// offer, which is said once for each.
-	passed map[uint32]bool
-	// unreached is why each key in the store was not offered when
-	// it was last asked for, which is said when it changes.
-	unreached map[string]string
 
 	// offered is what was last offered, for whoever asks while a
 	// signature is being made, and offering guards it.
@@ -103,7 +97,7 @@ func serialOf(name string) (uint32, bool) {
 // find looks at the YubiKeys that are connected, for one the store has
 // no key of. The caller holds the mutex.
 func (keys *userAgent) find() []error {
-	return keys.program.find(keys.store, keys.passed)
+	return keys.program.find(keys.store)
 }
 
 // find looks at the YubiKeys that are connected, and keeps the public
@@ -112,32 +106,21 @@ func (keys *userAgent) find() []error {
 // and no more. It returns what it could not open, which a YubiKey that
 // another program holds is among.
 //
-// A YubiKey with no key to offer is looked at again the next time,
-// since it may have made one, and said once: passed are the ones that
-// were said.
-func (program program) find(store *store, passed map[uint32]bool) []error {
+// A YubiKey with no key to offer, or whose key can't be kept, is passed
+// over with nothing said, and looked at again the next time, since it
+// may have made one.
+func (program program) find(store *store) []error {
 	return program.eachCard(func(card card, serial uint32) {
 		name := requestName(serial)
 		if _, err := os.Stat(store.publicKeyFile(name)); err == nil {
 			return
 		}
-		pass := func(err error) {
-			if !passed[serial] {
-				program.printYubiKeyNotOffered(serial, err)
-			}
-			passed[serial] = true
-		}
 		_, key, err := attestedKey(card, serial)
 		if err != nil {
-			pass(err)
 			return
 		}
 		comment, _ := program.comment("", serial)
-		if err := program.keepKey(store, serial, publicKeyLine(key, comment)); err != nil {
-			pass(err)
-			return
-		}
-		program.printKeyKept(serial, key)
+		program.keepKey(store, serial, publicKeyLine(key, comment))
 	})
 }
 
@@ -192,15 +175,10 @@ func (keys *userAgent) List() ([]*agent.Key, error) {
 		serial, _ := serialOf(key.name)
 		yubiKey, err := keys.open(serial, key.key)
 		if err != nil {
-			// Said when it changes, and not each time ssh
-			// asks.
-			if keys.unreached[key.name] != err.Error() {
-				keys.program.printKeyNotOffered(key.name, err)
-			}
-			keys.unreached[key.name] = err.Error()
+			// Nothing is said of it: whoever signs with it
+			// all the same is told why not.
 			continue
 		}
-		delete(keys.unreached, key.name)
 		keys.keep(serial, yubiKey)
 		comment := key.comment
 		if comment == "" {
@@ -400,7 +378,7 @@ func (program program) agent(arguments []string) error {
 	if err != nil {
 		return err
 	}
-	keys := &userAgent{program: program, store: store, hold: *hold, held: map[uint32]*held{}, passed: map[uint32]bool{}, unreached: map[string]string{}}
+	keys := &userAgent{program: program, store: store, hold: *hold, held: map[uint32]*held{}}
 	// A YubiKey that can't be looked at is said now, and each time
 	// the agent is started, not each time ssh asks.
 	for _, err := range keys.find() {
@@ -429,12 +407,12 @@ func (program program) agent(arguments []string) error {
 	}
 	now := program.now()
 	for _, key := range usable {
-		program.printKey(key.name, key.key)
+		program.printKey(key.key)
 		// A certificate has a line when it is offered, and one
 		// that is not is said as what is wrong is.
 		switch certificate := key.offered(now); {
 		case certificate != nil:
-			program.printCertificate(key.name, certificate)
+			program.printCertificate(certificate)
 		case key.certificate != nil:
 			program.printCertificateExpired(key.name)
 		case key.other != nil:

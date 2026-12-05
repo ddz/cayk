@@ -13,8 +13,7 @@ import (
 
 // Everything cayk user agent prints, and every error it makes itself,
 // is here, a function to a message, so that it can be read and changed
-// in one place. cayk user config prints the two about a YubiKey it
-// finds as well. What other commands share with the agent is not here:
+// in one place. What other commands share with the agent is not here:
 // the errors of opening a YubiKey, of the store, and of asking for a
 // PIN, and the help for its options.
 //
@@ -37,16 +36,18 @@ func (program program) printNoKeys() {
 		"Keys: none")
 }
 
-// printKey is a key in the store, by the name of its files.
-func (program program) printKey(name string, key ssh.PublicKey) {
+// printKey is a key in the store. The name of its files is not
+// printed: it can change, and the line is long enough.
+func (program program) printKey(key ssh.PublicKey) {
 	fmt.Fprintf(program.out,
-		"Key: %s %s %s\n",
-		name, key.Type(), ssh.FingerprintSHA256(key))
+		"Key: %s %s\n",
+		key.Type(), ssh.FingerprintSHA256(key))
 }
 
-// printCertificate is the certificate that is offered for a key. One
+// printCertificate is the certificate that is offered for a key, which
+// is the key whose line is before it. One
 // with no end has "never" for its expiration.
-func (program program) printCertificate(name string, certificate *ssh.Certificate) {
+func (program program) printCertificate(certificate *ssh.Certificate) {
 	expiration := ""
 
 	if certificate.ValidBefore != ssh.CertTimeInfinity {
@@ -57,8 +58,8 @@ func (program program) printCertificate(name string, certificate *ssh.Certificat
 	}
 
 	fmt.Fprintf(program.out,
-		"Certificate: %s: %s, serial %d, expiration %s\n",
-		name, oneLine(certificate.KeyId), certificate.Serial,
+		"Certificate: %s, serial %d, expiration %s\n",
+		oneLine(certificate.KeyId), certificate.Serial,
 		expiration)
 }
 
@@ -108,31 +109,6 @@ func (program program) printYubiKeyNotLookedAt(err error) {
 }
 
 // What happens while it runs, on standard error.
-
-// printKeyKept is a YubiKey that was found connected, and whose key is
-// kept and offered from now on. cayk user config prints it too.
-func (program program) printKeyKept(serial uint32, key ssh.PublicKey) {
-	fmt.Fprintf(program.err,
-		"YubiKey %d: kept key %s\n",
-		serial, ssh.FingerprintSHA256(key))
-}
-
-// printYubiKeyNotOffered is a YubiKey that was found connected and has
-// no key to offer. It is said once for a YubiKey. cayk user config
-// prints it too.
-func (program program) printYubiKeyNotOffered(serial uint32, err error) {
-	fmt.Fprintf(program.err,
-		"cayk user: YubiKey %d: not offered: %v\n",
-		serial, err)
-}
-
-// printKeyNotOffered is a key in the store whose YubiKey can't be opened
-// or has another key now. It is said when the reason changes.
-func (program program) printKeyNotOffered(name string, err error) {
-	fmt.Fprintf(program.err,
-		"cayk user: %s: not offered: %v\n",
-		name, err)
-}
 
 // printNotSigned is a signature that was asked for and not made.
 func (program program) printNotSigned(err error) {
