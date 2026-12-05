@@ -203,6 +203,21 @@ Things to know:
   piv-go asks for the PIN while it signs, so the agent guesses whether
   it will, by the slot's policy, and the function that asks for the
   PIN starts the notice when it has an answer.
+- **That guess is wrong for a YubiKey that was let go of and opened
+  again**, which has its PIN still when nothing reset it: piv-go asks
+  a slot whose policy is once only when the YubiKey says it must. So
+  the notice is shown anyway when the PIN is not asked for within
+  half a second. Before that, such a signature showed nothing and
+  timed out.
+- **The notice of a touch is `SSH_ASKPASS_PROMPT=confirm`** and not
+  `none`, so that a program has a button to refuse with. For `none`,
+  `gnome-ssh-askpass4` shows the same two buttons and ends with
+  status 0 for either.
+- **Nothing cancels a signature that a YubiKey waits for a touch to
+  make.** `Close` on piv-go's YubiKey waits for the signature to end,
+  and so does a second process that opens the YubiKey after the one
+  that was signing is killed. So a refusal is answered at once, and
+  the agent keeps its mutex until the YubiKey gives up.
 - **A socket's path is at most 104 bytes on a Mac**, which a test's
   own temporary folder exceeds. The agent's tests make a short one.
 - **Go's SSH agent server logs each request it refuses** with the
@@ -299,12 +314,20 @@ Yubico is made up:
 
 - Askpass, added on 2026-12-05, with shell scripts as the program:
   the PIN as the first line of what it prints, `SSH_ASKPASS_PROMPT`
-  not set for the PIN, though the test has it set, and `none` for a
-  notice, each value of `SSH_ASKPASS_REQUIRE`, a program that is
+  not set for the PIN, though the test has it set, and `confirm` for
+  a notice, each value of `SSH_ASKPASS_REQUIRE`, a program that is
   dismissed, answers nothing or is not there, and a notice taken down
   by stopping its program. With the agent and a made-up YubiKey: the
   notice of a touch after the PIN, alone for a YubiKey that is held,
   and taken down after a wrong PIN.
+
+- Refusing at the notice, added on 2026-12-05: a program that ends
+  with status 1 taken as a refusal, and one that ends with 0 or is
+  stopped not. With the agent and a made-up YubiKey that waits: a
+  refusal answered while it waits, the YubiKey held and its key
+  listed until it waits no more, and the next signature made. And a
+  YubiKey that has its PIN still when it is opened again, for which
+  the notice is shown though no PIN is asked for.
 
 **`cayk user config` with OpenSSH, by hand** on a Mac on 2026-12-02:
 `ssh -G -F` read a file of its output for a store whose path has a
@@ -361,6 +384,25 @@ script was run for the PIN, and then for the notice of a touch once
 the PIN was entered. For the second it was run for the notice alone.
 Each notice left the screen by itself once the YubiKey was touched,
 and no `osascript` was left running afterwards.
+
+**Refusing at the notice, with a real YubiKey**, by hand on a Mac on
+2026-12-05, with the same YubiKey, a store that was new, and an
+askpass script that shows a dialog with a No and a Yes for
+`SSH_ASKPASS_PROMPT=confirm`. Signatures were asked for with
+`ssh-keygen -Y sign` through the agent, one after another. A No at
+the first was refused at once. The next waited until the YubiKey
+gave up, was shown the notice though no PIN was asked for, and was
+made at a touch, when the script was stopped and no dialog was left.
+Before the change that shows the notice then, the same run showed
+none, and the signatures after the refusal timed out.
+
+**What does not cancel a signature**, by hand on a Mac on 2026-12-05
+with the same YubiKey, in a test that is not kept. `Close` on the
+YubiKey, 8 seconds after the PIN, had not returned 5 seconds later,
+and the signature ended by itself 14 seconds after the PIN, with
+status 6982. With the signature in another process that was killed
+8 seconds after the PIN, the YubiKey could not be opened again until
+14.5 seconds after it.
 
 **`IdentityFile` naming a public key's file, with OpenSSH, by hand**
 on a Mac on 2026-12-05, with no YubiKey: a key in OpenSSH's own
@@ -480,11 +522,15 @@ Elsewhere:
   is connected while the agent runs.
 - Askpass with `SSH_ASKPASS_REQUIRE` and a real YubiKey, and with
   `ssh-askpass` on Linux.
-- The flake's `gnome-ssh-askpass4`, which was added on 2026-12-05 and
-  has only been evaluated, on a Mac: building it, GNOME Shell showing
-  its prompt, and whether a notice leaves the screen when the agent
-  stops the program, since the prompt is the Shell's and not the
-  program's.
+- The flake's `gnome-ssh-askpass4` with the notice as a
+  confirmation: Cancel refusing the signature, and the prompt leaving
+  the screen at a touch, since the prompt is GNOME Shell's and not
+  the program's. It was built and used on Linux on 2026-12-05 with
+  the notice as it was then, `SSH_ASKPASS_PROMPT=none`, and showed
+  it.
+- Whether a signature can be cancelled on Linux, where pcscd is
+  between the agent and the YubiKey, and how long a YubiKey other
+  than this one waits for a touch.
 - `cayk user` in a VM test, and `nix build` on Linux since `cayk user`
   was added.
 - The systemd unit in `docs/host-certificate-request.md` for a host

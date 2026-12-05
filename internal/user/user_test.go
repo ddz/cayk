@@ -46,6 +46,12 @@ type fakeCard struct {
 	// which a slot whose PIN policy is once asks for no more of.
 	verified bool
 	closing  sync.Mutex
+	// touched, when it is made, is what a signature waits for once
+	// the PIN is given, as a YubiKey waits for a touch.
+	touched chan struct{}
+	// keepsPIN is a YubiKey that has its PIN still when it is
+	// opened again, as one that was not reset has.
+	keepsPIN bool
 }
 
 func (card *fakeCard) Attest(slot piv.Slot) (*x509.Certificate, error) {
@@ -78,7 +84,10 @@ func (card *fakeCard) PrivateKey(slot piv.Slot, public crypto.PublicKey, auth pi
 func (card *fakeCard) Close() error {
 	card.closing.Lock()
 	defer card.closing.Unlock()
-	card.closed, card.verified = true, false
+	card.closed = true
+	if !card.keepsPIN {
+		card.verified = false
+	}
 	return nil
 }
 
@@ -104,6 +113,9 @@ func (key *fakeKey) Sign(random io.Reader, digest []byte, options crypto.SignerO
 			return nil, piv.AuthErr{Retries: 2}
 		}
 		key.card.verified = true
+	}
+	if key.card.touched != nil {
+		<-key.card.touched
 	}
 	return key.card.yubiKey.Key.Sign(random, digest, options)
 }

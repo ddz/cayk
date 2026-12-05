@@ -86,7 +86,9 @@ PKCS#11 module that reaches the keys:
 The agent asks for a PIN, and says that a YubiKey waits for a touch,
 with the program $SSH_ASKPASS names, as OpenSSH's agent does, and on
 its own terminal when that names none. $SSH_ASKPASS_REQUIRE is never
-to keep to the terminal, and force to keep to the program.
+to keep to the terminal, and force to keep to the program. A
+signature is refused by answering no where the program says that the
+YubiKey waits.
 
 "cayk user <command> --help" lists a command's options.
 `
@@ -122,9 +124,10 @@ type program struct {
 	// agentPIN asks for the PIN as the agent does, which may have
 	// no terminal.
 	agentPIN func(serial uint32) (string, error)
-	// notify shows whoever uses the agent a notice, wherever they
-	// are, and returns what takes it down.
-	notify func(message string) (stop func())
+	// notify tells whoever uses the agent, wherever they are, that
+	// a YubiKey waits, and returns what takes that down. It calls
+	// refused if they refuse there what the YubiKey waits to do.
+	notify func(message string, refused func()) (stop func())
 	now    func() time.Time
 	// wait returns when the agent is to stop.
 	wait func()

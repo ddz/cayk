@@ -101,7 +101,7 @@ func TestAskpassIsNotUsedWhenItIsNeverTo(t *testing.T) {
 	if _, err := os.Stat(record); err == nil {
 		t.Error("the program was run")
 	}
-	if stop := Notify("a notice"); stop == nil {
+	if stop := Notify("a notice", nil); stop == nil {
 		t.Error("there is nothing to call")
 	} else {
 		stop()
@@ -121,11 +121,11 @@ func TestANoticeIsShownUntilItIsTakenDown(t *testing.T) {
 	path, record := program(t, "exec sleep 60")
 	environment(t, path, "")
 	started := time.Now()
-	stop := Notify("Touch YubiKey 1")
+	stop := Notify("Touch YubiKey 1", func() { t.Error("a notice that was taken down was taken as refused") })
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		asked, _ := os.ReadFile(record)
-		if string(asked) == "Touch YubiKey 1|none" {
+		if string(asked) == "Touch YubiKey 1|confirm" {
 			break
 		}
 		if time.Now().After(deadline) {
@@ -141,7 +141,35 @@ func TestANoticeIsShownUntilItIsTakenDown(t *testing.T) {
 	// One that was dismissed already, and a program that is not there.
 	gone, _ := program(t, "exit 0")
 	environment(t, gone, "")
-	Notify("a notice")()
+	Notify("a notice", nil)()
 	environment(t, filepath.Join(t.TempDir(), "none"), "")
-	Notify("a notice")()
+	Notify("a notice", nil)()
+}
+
+func TestANoticeIsWhereASignatureIsRefused(t *testing.T) {
+	// A no is any status but 0.
+	no, _ := program(t, "exit 1")
+	environment(t, no, "")
+	refused := make(chan bool, 1)
+	stop := Notify("Touch YubiKey 1", func() { refused <- true })
+	select {
+	case <-refused:
+	case <-time.After(5 * time.Second):
+		t.Error("a no was not taken as a refusal")
+	}
+	stop()
+
+	// A yes takes the notice down and refuses nothing.
+	yes, record := program(t, "exit 0")
+	environment(t, yes, "")
+	stop = Notify("Touch YubiKey 1", func() { t.Error("a yes was taken as a refusal") })
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if _, err := os.Stat(record); err == nil || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	time.Sleep(100 * time.Millisecond)
+	stop()
 }

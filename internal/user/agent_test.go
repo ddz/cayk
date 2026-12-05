@@ -45,6 +45,9 @@ type running struct {
 	// events are what the agent asked and showed whoever uses it,
 	// in order.
 	events events
+	// refusing are what refuses the signature a notice was shown
+	// for, one for each notice.
+	refusing chan func()
 }
 
 type events struct {
@@ -56,6 +59,13 @@ func (events *events) add(event string) {
 	events.mutex.Lock()
 	defer events.mutex.Unlock()
 	events.events = append(events.events, event)
+}
+
+// peek is what happened since take was last called.
+func (events *events) peek() string {
+	events.mutex.Lock()
+	defer events.mutex.Unlock()
+	return strings.Join(events.events, ", ")
 }
 
 // take is what happened since it was last called.
@@ -80,7 +90,9 @@ func startAgent(t *testing.T, yubiKey *fakeCard, pin, store string, more ...stri
 	t.Cleanup(func() { os.RemoveAll(folder) })
 	socket := filepath.Join(folder, "agent.sock")
 
-	running := &running{}
+	// What refuses at a notice is kept for the test that does, and
+	// the newest is enough.
+	running := &running{refusing: make(chan func(), 16)}
 	stopping, stopped := make(chan struct{}), make(chan int, 1)
 	program := program{
 		out: &running.out,
@@ -108,8 +120,12 @@ func startAgent(t *testing.T, yubiKey *fakeCard, pin, store string, more ...stri
 			running.events.add("PIN")
 			return pin, nil
 		},
-		notify: func(message string) func() {
+		notify: func(message string, refused func()) func() {
 			running.events.add("notice: " + message)
+			select {
+			case running.refusing <- refused:
+			default:
+			}
 			return func() { running.events.add("notice taken down") }
 		},
 		now:  time.Now,
@@ -317,7 +333,7 @@ func TestTheAgentSaysWhenAYubiKeyWaitsForATouch(t *testing.T) {
 	if err != nil || len(offered) == 0 {
 		t.Fatalf("it offers %v: %v", offered, err)
 	}
-	const notice = "notice: Touch YubiKey 12345678, if it blinks, to sign with its key"
+	const notice = "notice: Sign with YubiKey 12345678? Touch it to sign, or refuse here."
 
 	// The PIN is asked for before anything says to touch, so that
 	// two things are not asked at once.
@@ -343,6 +359,101 @@ func TestTheAgentSaysWhenAYubiKeyWaitsForATouch(t *testing.T) {
 	}
 	if happened, want := wrong.events.take(), "PIN, "+notice+", notice taken down"; happened != want {
 		t.Errorf("a wrong PIN: %s, and not %s", happened, want)
+	}
+}
+
+func TestASignatureIsRefusedAtTheNotice(t *testing.T) {
+	store := t.TempDir()
+	card := newCard(t, elliptic.P256())
+	card.touched = make(chan struct{})
+	keepFor(t, store, requestName9A, time.Now().Add(time.Hour), card)
+	running := startAgent(t, card, rightPIN, store)
+	offered, err := running.List()
+	if err != nil || len(offered) == 0 {
+		t.Fatalf("it offers %v: %v", offered, err)
+	}
+	by := identity(t, offered[0])
+
+	// The YubiKey waits for a touch that does not come, and the
+	// answer at the notice is no.
+	answered := make(chan error, 1)
+	go func() {
+		_, err := running.Sign(by, []byte("data"))
+		answered <- err
+	}()
+	refuse := <-running.refusing
+	refuse()
+	select {
+	case err := <-answered:
+		if err == nil {
+			t.Fatal("it signed")
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the agent waits for the YubiKey still")
+	}
+	if happened := running.events.take(); !strings.HasSuffix(happened, "notice taken down") {
+		t.Errorf("after the refusal: %s", happened)
+	}
+	if !strings.Contains(running.err.String(), "was refused where it was asked for") {
+		t.Errorf("the agent said %q", running.err.String())
+	}
+	if card.isClosed() {
+		t.Error("the YubiKey was let go of while it waits")
+	}
+	// It is still listed while the YubiKey waits.
+	if again, err := running.List(); err != nil || len(again) != len(offered) {
+		t.Errorf("while the YubiKey waits it offers %v: %v", again, err)
+	}
+
+	// Once the YubiKey waits no more, it is let go of, and the next
+	// signature opens it anew and is made.
+	close(card.touched)
+	if _, err := running.Sign(by, []byte("data")); err != nil {
+		t.Fatal(err)
+	}
+	if card.opens != 2 {
+		t.Errorf("the YubiKey was opened %d times", card.opens)
+	}
+}
+
+func TestTheNoticeIsShownForAYubiKeyThatHasItsPINStill(t *testing.T) {
+	store := t.TempDir()
+	card := newCard(t, elliptic.P256())
+	card.keepsPIN = true
+	keepFor(t, store, requestName9A, time.Now().Add(time.Hour), card)
+	running := startAgent(t, card, rightPIN, store, "--hold", "0")
+	offered, err := running.List()
+	if err != nil || len(offered) == 0 {
+		t.Fatalf("it offers %v: %v", offered, err)
+	}
+	by := identity(t, offered[0])
+	if _, err := running.Sign(by, []byte("data")); err != nil {
+		t.Fatal(err)
+	}
+	running.events.take()
+
+	// The YubiKey is opened anew, so the PIN is expected, and is
+	// not asked for. The touch is waited for all the same.
+	card.touched = make(chan struct{})
+	answered := make(chan error, 1)
+	go func() {
+		_, err := running.Sign(by, []byte("data"))
+		answered <- err
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for running.events.peek() == "" {
+		if time.Now().After(deadline) {
+			t.Fatal("no notice was shown")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	close(card.touched)
+	if err := <-answered; err != nil {
+		t.Fatal(err)
+	}
+	const want = "notice: Sign with YubiKey 12345678? Touch it to sign, or refuse here., notice taken down"
+	if happened := running.events.take(); happened != want {
+		t.Errorf("the second signature: %s, and not %s", happened, want)
 	}
 }
 

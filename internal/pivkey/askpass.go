@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"sync/atomic"
 	"syscall"
 )
 
@@ -18,9 +19,9 @@ import (
 // answer, which ends at the end of the first line, and exits with
 // status 0. Any other status is no answer. $SSH_ASKPASS_PROMPT tells it
 // what kind of question it is: not set, for one with an answer to
-// enter, or "none", for a notice with nothing to answer, which is shown
-// until the program is stopped. OpenSSH has a third, "confirm", for a
-// yes or a no, which nothing here asks.
+// enter, or "confirm", for a yes or a no, which the program gives by
+// its status. OpenSSH has a third, "none", for a notice with nothing to
+// answer, which nothing here shows: Notify says why.
 //
 // $SSH_ASKPASS_REQUIRE says when the program is used. "never" is not at
 // all: the agent asks on its own terminal. "force" is always, with the
@@ -117,23 +118,41 @@ func AskPINUnattended(serial uint32) (string, error) {
 	return pin, nil
 }
 
-// Notify has the program show a notice with nothing to answer, a
-// YubiKey waiting for a touch being one, and returns what takes the
-// notice down. With no program, there is no notice, and nothing to take
-// down: what the agent prints says as much on its terminal.
-func Notify(message string) (stop func()) {
+// Notify has the program say that a YubiKey waits, for a touch most
+// often, and returns what takes that down. It is asked as a question
+// with a yes and a no, since that is the kind a program gives a button
+// to refuse with: refused is called if the program ends with any status
+// but 0 before it is taken down, as it does for a no, and for a window
+// that is closed. A yes takes the window down and changes nothing. With
+// no program, nothing is shown, and there is nothing to take down: what
+// the agent prints says as much on its terminal.
+//
+// A program that can't show its window ends as one that was answered
+// no does, and is taken for that.
+func Notify(message string, refused func()) (stop func()) {
 	program := askpass()
 	if program == "" {
 		return func() {}
 	}
-	notice := command(program, message, "none")
+	notice := command(program, message, "confirm")
 	if err := notice.Start(); err != nil {
 		return func() {}
 	}
+	var stopped atomic.Bool
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		err := notice.Wait()
+		var status *exec.ExitError
+		if errors.As(err, &status) && !stopped.Load() && refused != nil {
+			refused()
+		}
+	}()
 	return func() {
-		// The program has gone already if whoever read the notice
-		// dismissed it.
+		// The program has gone already if whoever read it
+		// answered.
+		stopped.Store(true)
 		notice.Process.Signal(syscall.SIGTERM)
-		notice.Wait()
+		<-ended
 	}
 }
