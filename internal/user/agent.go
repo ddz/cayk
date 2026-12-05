@@ -126,7 +126,7 @@ func (program program) find(store *store, passed map[uint32]bool) []error {
 		}
 		pass := func(err error) {
 			if !passed[serial] {
-				fmt.Fprintf(program.err, "cayk user: YubiKey %d is not offered: %v\n", serial, err)
+				fmt.Fprintf(program.err, "cayk user: YubiKey %d: not offered: %v\n", serial, err)
 			}
 			passed[serial] = true
 		}
@@ -140,7 +140,7 @@ func (program program) find(store *store, passed map[uint32]bool) []error {
 			pass(err)
 			return
 		}
-		fmt.Fprintf(program.err, "Found YubiKey %d, whose key in slot %s is kept as %s and offered from now on.\n", serial, keySlotName, store.publicKeyFile(name))
+		fmt.Fprintf(program.err, "YubiKey %d: key kept as %s\n", serial, store.publicKeyFile(name))
 	})
 }
 
@@ -198,7 +198,7 @@ func (keys *userAgent) List() ([]*agent.Key, error) {
 			// Said when it changes, and not each time ssh
 			// asks.
 			if keys.unreached[key.name] != err.Error() {
-				fmt.Fprintf(keys.program.err, "cayk user: %s is not offered: %v\n", key.name, err)
+				fmt.Fprintf(keys.program.err, "cayk user: %s: not offered: %v\n", key.name, err)
 			}
 			keys.unreached[key.name] = err.Error()
 			continue
@@ -262,7 +262,7 @@ func (keys *userAgent) Remove(ssh.PublicKey) error { return errOnlySigns }
 // program can open one. It opens them again when it is next asked what
 // it offers.
 func (keys *userAgent) RemoveAll() error {
-	keys.letGo("ssh-add -D asked")
+	keys.releaseAll("ssh-add -D")
 	return nil
 }
 
@@ -286,12 +286,12 @@ func (keys *userAgent) sign(serial uint32, key ssh.PublicKey, data []byte) (*ssh
 	// touch. Nothing else does, where whoever signs in is: a
 	// window that asks for nothing to be entered was more in the
 	// way than of use.
-	fmt.Fprintf(keys.program.err, "Signing with YubiKey %d: touch it if it blinks.\n", serial)
+	fmt.Fprintf(keys.program.err, "YubiKey %d: signing\n", serial)
 	signature, err := yubiKey.signer.Sign(rand.Reader, data)
 	if err != nil {
 		// A YubiKey that was taken out, or that refused, is
 		// opened anew the next time.
-		keys.release(serial, yubiKey)
+		keys.release(serial, yubiKey, "did not sign")
 		return nil, fmt.Errorf("YubiKey %d did not sign: %v", serial, pivkey.DescribeError(err))
 	}
 	keys.keep(serial, yubiKey)
@@ -306,13 +306,13 @@ func (keys *userAgent) keep(serial uint32, yubiKey *held) {
 		yubiKey.release.Stop()
 	}
 	if keys.hold <= 0 {
-		keys.release(serial, yubiKey)
+		keys.release(serial, yubiKey, "--hold 0")
 		return
 	}
 	yubiKey.release = time.AfterFunc(keys.hold, func() {
 		keys.mutex.Lock()
 		defer keys.mutex.Unlock()
-		keys.release(serial, yubiKey)
+		keys.release(serial, yubiKey, "unused for "+keys.hold.String())
 	})
 }
 
@@ -326,7 +326,7 @@ func (keys *userAgent) open(serial uint32, key ssh.PublicKey) (*held, error) {
 		if err == nil && bytes.Equal(yubiKey.signer.PublicKey().Marshal(), key.Marshal()) {
 			return yubiKey, nil
 		}
-		keys.release(serial, yubiKey)
+		keys.release(serial, yubiKey, "no longer answers with its key")
 	}
 	card, _, err := keys.program.open(serial)
 	if err != nil {
@@ -338,6 +338,7 @@ func (keys *userAgent) open(serial uint32, key ssh.PublicKey) (*held, error) {
 		return nil, err
 	}
 	keys.held[serial] = yubiKey
+	fmt.Fprintf(keys.program.err, "YubiKey %d: opened\n", serial)
 	return yubiKey, nil
 }
 
@@ -366,9 +367,9 @@ func (keys *userAgent) signer(card card, serial uint32, key ssh.PublicKey) (*hel
 	return &held{card: card, signer: signer}, nil
 }
 
-// release lets go of a YubiKey, if it is still the one held. The caller
-// holds the mutex.
-func (keys *userAgent) release(serial uint32, yubiKey *held) {
+// release lets go of a YubiKey, if it is still the one held, and says
+// why. The caller holds the mutex.
+func (keys *userAgent) release(serial uint32, yubiKey *held, why string) {
 	if keys.held[serial] != yubiKey {
 		return
 	}
@@ -377,29 +378,19 @@ func (keys *userAgent) release(serial uint32, yubiKey *held) {
 	}
 	yubiKey.card.Close()
 	delete(keys.held, serial)
+	fmt.Fprintf(keys.program.err, "YubiKey %d: released (%s)\n", serial, why)
 }
 
 // releaseAll lets go of every YubiKey, once whoever is signing has
-// finished, and returns how many it held.
-func (keys *userAgent) releaseAll() int {
+// finished, and says why, of none too.
+func (keys *userAgent) releaseAll(why string) {
 	keys.mutex.Lock()
 	defer keys.mutex.Unlock()
-	held := len(keys.held)
-	for serial, yubiKey := range keys.held {
-		keys.release(serial, yubiKey)
+	if len(keys.held) == 0 {
+		fmt.Fprintf(keys.program.err, "YubiKeys: none held (%s)\n", why)
 	}
-	return held
-}
-
-// letGo lets go of every YubiKey because it was asked to, and says so.
-func (keys *userAgent) letGo(why string) {
-	switch held := keys.releaseAll(); held {
-	case 0:
-		fmt.Fprintf(keys.program.err, "No YubiKey is held to let go of, which %s.\n", why)
-	case 1:
-		fmt.Fprintf(keys.program.err, "Let go of the YubiKey, since %s. It is opened again when the agent is next asked what it offers.\n", why)
-	default:
-		fmt.Fprintf(keys.program.err, "Let go of %d YubiKeys, since %s. They are opened again when the agent is next asked what it offers.\n", held, why)
+	for serial, yubiKey := range keys.held {
+		keys.release(serial, yubiKey, why)
 	}
 }
 
@@ -422,7 +413,7 @@ func (program program) agent(arguments []string) error {
 	// A YubiKey that can't be looked at is said now, and each time
 	// the agent is started, not each time ssh asks.
 	for _, err := range keys.find() {
-		fmt.Fprintf(program.err, "cayk user: %v. One program holds a YubiKey at a time, and a YubiKey that another holds is not looked at\n", err)
+		fmt.Fprintf(program.err, "cayk user: %v: one program holds a YubiKey at a time\n", err)
 	}
 	// What is wrong with the store is said now, not to the first ssh
 	// that asks.
@@ -437,33 +428,40 @@ func (program program) agent(arguments []string) error {
 	}
 	defer os.Remove(path)
 	defer listener.Close()
-	defer keys.releaseAll()
-	defer program.hangup(func() { keys.letGo("a hangup signal asked") })()
+	defer keys.releaseAll("agent stopped")
+	defer program.hangup(func() { keys.releaseAll("hangup signal") })()
 	go sshagent.Serve(listener, keys)
 
-	fmt.Fprintf(program.out, "Agent for the keys and certificates in %s\n", store.folder)
+	// What a log is read for, a fact to a line, and the socket last.
+	fmt.Fprintf(program.out, "Store: %s\n", store.folder)
 	if len(usable) == 0 {
-		fmt.Fprintln(program.out, "  None yet: a YubiKey that is connected while the agent runs is offered from then on, if it has a key in slot "+keySlotName)
+		fmt.Fprintln(program.out, "Keys: none")
 	}
 	now := program.now()
 	for _, key := range usable {
-		what := "certificate and key"
-		switch {
-		case key.offered(now) != nil:
+		what := "none"
+		switch certificate := key.offered(now); {
+		case certificate != nil:
+			what = fmt.Sprintf("%s, serial %d, %s", oneLine(certificate.KeyId), certificate.Serial, ends(certificate))
 		case key.certificate != nil:
-			what = "key alone, since its certificate has expired"
+			what = "not offered (expired)"
 		case key.other != nil:
-			what = "key alone, since its certificate is for another key"
-		default:
-			what = "key alone, with no certificate yet"
+			what = "not offered (for another key)"
 		}
-		fmt.Fprintf(program.out, "  %s: %s %s, %s\n", key.name, key.key.Type(), ssh.FingerprintSHA256(key.key), what)
+		fmt.Fprintf(program.out, "Key: %s %s %s\n", key.name, key.key.Type(), ssh.FingerprintSHA256(key.key))
+		fmt.Fprintf(program.out, "Certificate: %s: %s\n", key.name, what)
 	}
-	fmt.Fprintf(program.out, "Answering on %s\n", path)
-	fmt.Fprintln(program.out, "ssh reaches it once its configuration names it, or SSH_AUTH_SOCK does:")
-	fmt.Fprintf(program.out, "  %s\n", configLine("IdentityAgent", path))
+	fmt.Fprintf(program.out, "Socket: %s\n", path)
 	program.wait()
 	return nil
+}
+
+// ends is when a certificate ends, as a log has it.
+func ends(certificate *ssh.Certificate) string {
+	if certificate.ValidBefore == ssh.CertTimeInfinity {
+		return "with no end"
+	}
+	return "until " + time.Unix(int64(certificate.ValidBefore), 0).UTC().Format(time.RFC3339)
 }
 
 // socketFlag gives a command the option that says where the agent's

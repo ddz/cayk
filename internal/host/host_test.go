@@ -205,7 +205,8 @@ func (host *host) run(arguments ...string) int {
 // offered has the TPM open the certificate that was imported, as the
 // agent does for sshd when it starts.
 func (host *host) offered() ([]byte, error) {
-	return openCertificate(host.tpm, &store{host.data}, host.hostKey)
+	contents, _, err := openCertificate(host.tpm, &store{host.data}, host.hostKey)
+	return contents, err
 }
 
 // nothingLoaded checks that whatever a run loaded, it let go of.

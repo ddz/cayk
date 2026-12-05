@@ -342,11 +342,26 @@ a certificate or without. With it `ssh` needs no PKCS#11 module:
 cayk user agent
 ```
 
-It runs until it is stopped, and prints where it answers and the line
-of `ssh`'s configuration that names it:
+It runs until it is stopped, and prints what it starts with, a fact to
+a line: the store, each key in it and its certificate, and the socket
+it answers on.
 
 ```
-IdentityAgent ~/.local/share/cayk/user/agent.sock
+Store: /home/alice/.local/share/cayk/user
+Key: yubikey-12345678-9A ecdsa-sha2-nistp384 SHA256:...
+Certificate: yubikey-12345678-9A: none
+Socket: /run/user/1000/cayk/user-agent.sock
+```
+
+While it runs it prints what happens, a line each: a YubiKey opened,
+signing, and released, with why. `cayk host agent` prints the same
+lines for a host's key when it starts.
+
+`cayk user config` prints the line of `ssh`'s configuration that names
+that socket:
+
+```
+IdentityAgent /run/user/1000/cayk/user-agent.sock
 ```
 
 `SSH_AUTH_SOCK`, set to that path, does the same for `ssh-add -l` and
@@ -402,8 +417,8 @@ it was started on, and with no terminal either, the signature is
 refused and the agent says why.
 
 When the slot wants a touch, the YubiKey blinks, and that is all
-that says so where the user is. The agent says so too where it was
-started, and runs no program for it: there is nothing to enter. A
+that says so where the user is. The agent prints that it is signing
+where it was started, and runs no program: there is nothing to enter. A
 YubiKey 5 that is not touched gives up after about 15 seconds, and
 the signature is refused. Nothing ends its wait sooner, and another
 signature with it waits until then.

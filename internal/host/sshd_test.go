@@ -95,7 +95,12 @@ func TestAgentWritesWhatSSHDReads(t *testing.T) {
 	}
 
 	// Before there is a certificate, sshd is given the key alone.
-	directives, _ := configure()
+	directives, without := configure()
+	for _, want := range []string{"Store: " + host.data + "\n", "Key: host " + host.hostKey.Type() + " " + ssh.FingerprintSHA256(host.hostKey) + "\n", "Certificate: host: none\n", "Socket: " + socket + "\n", "sshd configuration: " + filepath.Join(runtime, directivesName) + "\n"} {
+		if !strings.Contains(without.out.String(), want) {
+			t.Errorf("the agent printed %q, which lacks %q", without.out.String(), want)
+		}
+	}
 	for _, want := range []string{"HostKey " + publicKeyFile + "\n", "HostKeyAgent " + socket + "\n", "# No certificate has been imported"} {
 		if !strings.Contains(directives, want) {
 			t.Errorf("the agent wrote %q, which lacks %q", directives, want)
@@ -116,9 +121,12 @@ func TestAgentWritesWhatSSHDReads(t *testing.T) {
 	if status := host.run("import", authority.wrapFor(location, certificate)); status != 0 {
 		t.Fatalf("import ended with %d: %s", status, host.err.String())
 	}
-	directives, _ = configure()
+	directives, with := configure()
 	if !strings.Contains(directives, "HostCertificate "+certificateFile+"\n") {
 		t.Errorf("the agent wrote %q, which names no certificate", directives)
+	}
+	if !strings.Contains(with.out.String(), "Certificate: host: "+testHostName+", serial ") {
+		t.Errorf("the agent printed %q, which says nothing of the certificate", with.out.String())
 	}
 	saved, err = os.ReadFile(certificateFile)
 	check(t, err)
@@ -149,7 +157,10 @@ func TestAgentWritesWhatSSHDReads(t *testing.T) {
 	if strings.Contains(directives, "HostCertificate") || !strings.Contains(directives, "# The certificate that was imported is not offered") || !strings.Contains(directives, "HostKey ") {
 		t.Errorf("the agent with an expired certificate wrote %q", directives)
 	}
-	if !strings.Contains(agent.err.String(), "expired") {
+	if !strings.Contains(agent.out.String(), "Certificate: host: not offered\n") {
+		t.Errorf("the agent with an expired certificate printed %q", agent.out.String())
+	}
+	if !strings.Contains(agent.err.String(), "cayk host: host: not offered: ") || !strings.Contains(agent.err.String(), "expired") {
 		t.Errorf("the agent with an expired certificate said %q", agent.err.String())
 	}
 	if _, err := os.Stat(certificateFile); err == nil {

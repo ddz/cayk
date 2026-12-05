@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/google/go-tpm/tpm2/transport"
 	"golang.org/x/crypto/ssh"
@@ -27,6 +28,10 @@ import (
 // Where the agent answers and keeps what sshd reads unless told
 // otherwise. On a host with systemd it is gone by the next start.
 const defaultRuntime = "/run/cayk"
+
+// What the host key is called in what the agent prints, where cayk
+// user agent has a key's name.
+const keyLabel = "host"
 
 // The agent's socket, in that folder.
 const socketName = "host-agent.sock"
@@ -101,13 +106,17 @@ func (program program) agent(arguments []string) error {
 	// So what is wrong with the certificate is said, in the
 	// directives too, and is not a failure.
 	var without string
-	certificate, err := openCertificate(tpm, store, sshKey)
+	certificate, parsed, err := openCertificate(tpm, store, sshKey)
+	offers := "none"
 	switch {
 	case errors.Is(err, errNoCertificate):
 		without = "No certificate has been imported for the host key."
 	case err != nil:
 		without = "The certificate that was imported is not offered: " + strings.ReplaceAll(err.Error(), "\n", " ")
-		fmt.Fprintf(program.err, "cayk host: %v\n", err)
+		fmt.Fprintf(program.err, "cayk host: %s: not offered: %v\n", keyLabel, err)
+		offers = "not offered"
+	default:
+		offers = fmt.Sprintf("%s, serial %d, %s", strings.Join(strings.Fields(parsed.KeyId), " "), parsed.Serial, validUntil(parsed))
 	}
 
 	// The key stays loaded for as long as the agent runs, so that a
@@ -135,33 +144,47 @@ func (program program) agent(arguments []string) error {
 	if err := notifyReady(); err != nil {
 		return fmt.Errorf("systemd can't be told that the agent is answering: %v", err)
 	}
-	fmt.Fprintf(program.out, "Agent for the host key %s %s\n", sshKey.Type(), ssh.FingerprintSHA256(sshKey))
-	fmt.Fprintf(program.out, "Answering on %s\n", socket)
-	fmt.Fprintf(program.out, "sshd's configuration includes %s\n", filepath.Join(runtime, directivesName))
+	// What a journal is read for, a fact to a line.
+	// The same lines as cayk user agent prints, and sshd's last.
+	fmt.Fprintf(program.out, "Store: %s\n", store.folder)
+	fmt.Fprintf(program.out, "Key: %s %s %s\n", keyLabel, sshKey.Type(), ssh.FingerprintSHA256(sshKey))
+	fmt.Fprintf(program.out, "Certificate: %s: %s\n", keyLabel, offers)
+	fmt.Fprintf(program.out, "Socket: %s\n", socket)
+	fmt.Fprintf(program.out, "sshd configuration: %s\n", filepath.Join(runtime, directivesName))
 	program.wait()
 	return nil
+}
+
+// validUntil is when a certificate ends, as cayk user agent prints
+// it.
+func validUntil(certificate *ssh.Certificate) string {
+	if certificate.ValidBefore == ssh.CertTimeInfinity {
+		return "with no end"
+	}
+	return "until " + time.Unix(int64(certificate.ValidBefore), 0).UTC().Format(time.RFC3339)
 }
 
 // openCertificate has the TPM open the wrapped certificate in the
 // store, and returns the certificate for the host key as the authority
 // wrote its file.
-func openCertificate(tpm transport.TPM, store *store, hostKey ssh.PublicKey) ([]byte, error) {
+func openCertificate(tpm transport.TPM, store *store, hostKey ssh.PublicKey) ([]byte, *ssh.Certificate, error) {
 	wrapped, err := store.certificate()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The certificate is kept wrapped, so the TPM opens it each
 	// time.
 	contents, err := open(tpm, wrapped)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// It was checked when it was imported, and has since had time
 	// to expire.
-	if _, err := hostCertificate(contents, hostKey, nil); err != nil {
-		return nil, fmt.Errorf("the certificate is refused: %v", err)
+	certificate, err := hostCertificate(contents, hostKey, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the certificate is refused: %v", err)
 	}
-	return contents, nil
+	return contents, certificate, nil
 }
 
 // notifyReady tells systemd, when it started the agent as a service of
