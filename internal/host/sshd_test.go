@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -26,6 +27,26 @@ func shortFolder(t *testing.T) string {
 	check(t, err)
 	t.Cleanup(func() { os.RemoveAll(folder) })
 	return folder
+}
+
+// A synced buffer is one that sshd writes to while a test reads it.
+// os/exec copies what a command prints in a goroutine of its own, for
+// as long as the command runs.
+type synced struct {
+	mutex  sync.Mutex
+	buffer bytes.Buffer
+}
+
+func (synced *synced) Write(written []byte) (int, error) {
+	synced.mutex.Lock()
+	defer synced.mutex.Unlock()
+	return synced.buffer.Write(written)
+}
+
+func (synced *synced) String() string {
+	synced.mutex.Lock()
+	defer synced.mutex.Unlock()
+	return synced.buffer.String()
 }
 
 // A running agent is cayk host agent on a host, from when it answers
@@ -215,7 +236,7 @@ func TestSSHDOffersTheCertificateThroughTheAgent(t *testing.T) {
 	// and of no host key of its own.
 	configuration := filepath.Join(runtime, "sshd_config")
 	check(t, os.WriteFile(configuration, []byte(fmt.Sprintf("ListenAddress 127.0.0.1\nPort %d\nPidFile none\nUsePAM no\nInclude %s\n", port, included)), 0o600))
-	var log bytes.Buffer
+	var log synced
 	daemon := exec.Command(sshd, "-D", "-e", "-f", configuration)
 	daemon.Stdout, daemon.Stderr = &log, &log
 	check(t, daemon.Start())
