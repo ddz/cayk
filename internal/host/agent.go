@@ -15,6 +15,7 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/ddz/cayk/internal/cli"
+	"github.com/ddz/cayk/internal/sshagent"
 	"github.com/ddz/cayk/internal/tpmkey"
 )
 
@@ -62,35 +63,6 @@ func (keys *keyAgent) Unlock([]byte) error            { return errOnlySigns }
 func (keys *keyAgent) Signers() ([]ssh.Signer, error) { return nil, errOnlySigns }
 func (keys *keyAgent) Extension(string, []byte) ([]byte, error) {
 	return nil, agent.ErrExtensionUnsupported
-}
-
-// listen makes the agent's socket, which only its owner connects to.
-// A socket that was left there by an agent that is gone is replaced.
-func listen(path string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	if info, err := os.Stat(path); err == nil {
-		if info.Mode()&os.ModeSocket == 0 {
-			return nil, fmt.Errorf("%s is there already, and is not a socket", path)
-		}
-		if answering, err := net.Dial("unix", path); err == nil {
-			answering.Close()
-			return nil, fmt.Errorf("another agent is answering on %s", path)
-		}
-		if err := os.Remove(path); err != nil {
-			return nil, err
-		}
-	}
-	listener, err := net.Listen("unix", path)
-	if err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		listener.Close()
-		return nil, err
-	}
-	return listener, nil
 }
 
 func (program program) agent(arguments []string) error {
@@ -149,23 +121,12 @@ func (program program) agent(arguments []string) error {
 	defer release()
 	keys := &keyAgent{signer: signer}
 
-	listener, err := listen(socket)
+	listener, err := sshagent.Listen(socket, 0o755)
 	if err != nil {
 		return fmt.Errorf("the agent can't answer on %s: %v", socket, err)
 	}
 	defer listener.Close()
-	go func() {
-		for {
-			connection, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer connection.Close()
-				agent.ServeAgent(keys, connection)
-			}()
-		}
-	}()
+	go sshagent.Serve(listener, keys)
 
 	// sshd is told of the agent only once it answers.
 	if err := configureSSHD(runtime, sshKey, certificate, without); err != nil {

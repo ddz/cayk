@@ -10,6 +10,7 @@ cayk user request [options]
 cayk user import [options] yubikey-<serial>-9A-cert.zip
 cayk user list [options]
 cayk user config [options]
+cayk user agent [options]
 ```
 
 `request` saves a certificate request, in which the YubiKey attests
@@ -19,6 +20,8 @@ with a wrapped certificate: the user certificate, encrypted so that
 only that YubiKey's key opens it. `import` has the YubiKey open it, and
 keeps the certificate. `list` prints the files of what is kept, and
 `config` the lines of `ssh`'s configuration that have it offer them.
+`agent` is an SSH agent that offers what is kept, and signs with the
+YubiKey.
 
 The Cayk app on a Mac makes a user's request too, of another kind:
 
@@ -267,6 +270,98 @@ another folder, as for `import`.
 `config` and `list` read what each certificate says and check no
 signature:
 `import` checked it, and the host that is signed in to will.
+
+## The agent
+
+`cayk user agent` is an SSH agent for the keys `cayk user` has
+certificates for. With it `ssh` needs no PKCS#11 module, and no file
+of certificates in its configuration:
+
+```bash
+cayk user agent
+```
+
+It runs until it is stopped, and prints where it answers and the line
+of `ssh`'s configuration that names it:
+
+```
+IdentityAgent ~/.local/share/cayk/user/agent.sock
+```
+
+`SSH_AUTH_SOCK`, set to that path, does the same for `ssh-add -l` and
+whatever else looks there.
+
+It offers, for each certificate in the store, the certificate and then
+its key. A certificate that has expired is not offered, and its key
+is, alone. It reads the store each time it is asked, so a certificate
+that `import` keeps while the agent runs is offered from then on, and
+it opens no YubiKey to say what it offers.
+
+It signs with the key in slot 9A of the YubiKey a certificate is named
+for, which must be connected, and must still hold the key the
+certificate is for. It signs with no other key, and takes none:
+`ssh-add` adds nothing to it.
+
+| Option | Meaning |
+| --- | --- |
+| `--store` | The folder the certificates are in, as for `import` |
+| `--socket` | The path of the agent's socket. Unless given, `$XDG_RUNTIME_DIR/cayk/user-agent.sock`, or `agent.sock` in the store where that variable is not set, as on a Mac |
+| `--hold` | How long the agent keeps a YubiKey it signed with, as in `5m` or `30s`. Unless given, 5 minutes. `0` lets go after every signature |
+
+### The PIN and the touch
+
+The slot's own policies decide what a signature asks for, and the
+agent keeps no PIN.
+
+Whoever is signing in is seldom at the terminal the agent was started
+on, and an agent that a login or a service started has none. So the
+agent asks as OpenSSH's own agent does, with a program that asks
+wherever the user is, in a window most often. Three variables of the
+agent's own environment say how, as they do for OpenSSH:
+
+| Variable | Meaning |
+| --- | --- |
+| `SSH_ASKPASS` | The program that asks. It is run with one argument, what to ask, prints the answer as a line, and exits with status 0. Any other status is no answer, as when it is dismissed |
+| `SSH_ASKPASS_REQUIRE` | When the program is used. `never`: not at all, and the agent asks on its terminal. `force`: always, and `ssh-askpass` from `PATH` when `SSH_ASKPASS` names none. Otherwise: when `SSH_ASKPASS` names one |
+| `SSH_ASKPASS_PROMPT` | What the agent sets for the program, to say what kind of question it is: not set for the PIN, and `none` for a notice with nothing to answer |
+
+When the slot wants the PIN, the program asks for it, with `PIN for
+YubiKey <serial>:`. With no program, the agent asks on the terminal
+it was started on, and with no terminal either, the signature is
+refused and the agent says why.
+
+When the slot wants a touch, the YubiKey blinks. The agent says so
+where it was started, and has the program show a notice, `Touch YubiKey
+<serial>, if it blinks, to sign with its key`, which it takes down, by
+stopping the program, once the YubiKey has signed or refused. The
+notice comes after the PIN, when both are asked for. A program that
+does not know `SSH_ASKPASS_PROMPT` shows the notice as a question,
+whose answer goes nowhere.
+
+The variables are the agent's and not `ssh`'s: what the terminal that
+runs `ssh` has set makes no difference. An agent that launchd or
+systemd starts has what its unit gives it.
+
+Two things are otherwise than in OpenSSH. OpenSSH uses the program
+only where `DISPLAY` or `WAYLAND_DISPLAY` is set, unless
+`SSH_ASKPASS_REQUIRE` is `force`. A Mac sets neither, so here naming a
+program is enough, and a display counts only when no program is named
+and there is no terminal: then `ssh-askpass` is tried. And OpenSSH's
+agent never asks on a terminal, where this one does when it has no
+program to ask with.
+
+### Holding the YubiKey
+
+One program holds a YubiKey at a time. The agent opens a YubiKey when
+it is first asked to sign with it, and keeps it for as long as `--hold`
+says after the last signature. In that time:
+
+- A slot whose PIN policy is once asks for no PIN again.
+- No other program opens that YubiKey: not `cayk user request` or
+  `import`, not `cayk ca`, and not the Cayk app.
+
+With `--hold 0` the agent lets go after every signature, and a slot
+whose PIN policy is once asks for the PIN each time.
 
 ## What a request does not prove
 

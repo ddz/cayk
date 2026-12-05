@@ -22,10 +22,7 @@ const certificateSuffix = "-cert.pub"
 // offer the certificate at path. A path with a space in it is one
 // argument only in quotes.
 func certificateFileLine(path string) string {
-	if strings.ContainsAny(path, " \t") {
-		path = `"` + path + `"`
-	}
-	return "CertificateFile " + path
+	return configLine("CertificateFile", path)
 }
 
 // A kept certificate is one in the store, as it was read.
@@ -37,6 +34,8 @@ type kept struct {
 	// why.
 	certificate *ssh.Certificate
 	err         error
+	// comment is what the certificate's file ends with.
+	comment string
 }
 
 // expired says whether the certificate has ended. A host refuses one
@@ -62,7 +61,7 @@ func (store *store) certificates() ([]kept, error) {
 	var found []kept
 	for _, name := range names {
 		kept := kept{name: name, path: store.certificateFile(name)}
-		kept.certificate, kept.err = readCertificate(kept.path)
+		kept.certificate, kept.comment, kept.err = readCertificate(kept.path)
 		found = append(found, kept)
 	}
 	return found, nil
@@ -153,18 +152,18 @@ func oneLine(text string) string {
 
 // readCertificate reads a certificate's file as import saved it. It
 // checks no signature: import did, and ssh's host will.
-func readCertificate(path string) (*ssh.Certificate, error) {
+func readCertificate(path string) (*ssh.Certificate, string, error) {
 	contents, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	parsed, _, _, _, err := ssh.ParseAuthorizedKey(contents)
+	parsed, comment, _, _, err := ssh.ParseAuthorizedKey(contents)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	certificate, isCertificate := parsed.(*ssh.Certificate)
 	if !isCertificate {
-		return nil, errors.New("it is a public key, not a certificate")
+		return nil, "", errors.New("it is a public key, not a certificate")
 	}
-	return certificate, nil
+	return certificate, comment, nil
 }

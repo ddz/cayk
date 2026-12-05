@@ -2,6 +2,7 @@ package user
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ecdh"
 	"errors"
 	"fmt"
@@ -70,19 +71,9 @@ func (program program) importCertificate(arguments []string) error {
 		return fmt.Errorf("%s was wrapped for another key than the one now in slot %s of YubiKey %d, which can't open it", location, keySlotName, serial)
 	}
 
-	pinPolicy := piv.PINPolicyAlways
-	switch attested.PINPolicy {
-	case 1:
-		pinPolicy = piv.PINPolicyNever
-	case 2:
-		pinPolicy = piv.PINPolicyOnce
-	}
-	private, err := card.PrivateKey(keySlot, attested.Key, piv.KeyAuth{
-		PINPrompt: func() (string, error) { return program.askPIN(serial) },
-		PINPolicy: pinPolicy,
-	})
+	private, err := privateKey(card, serial, attested, program.askPIN)
 	if err != nil {
-		return fmt.Errorf("the key in slot %s of YubiKey %d can't be used: %v", keySlotName, serial, err)
+		return err
 	}
 	exchanger, exchanges := private.(interface {
 		ECDH(*ecdh.PublicKey) ([]byte, error)
@@ -180,4 +171,25 @@ func userCertificate(contents []byte, key, authority ssh.PublicKey) (*ssh.Certif
 		return nil, "", err
 	}
 	return certificate, comment, nil
+}
+
+// privateKey is the key in slot 9A as the YubiKey uses it, which asks
+// for the PIN with ask when the slot's policy has a use of the key ask
+// for one.
+func privateKey(card card, serial uint32, attested *userrequest.Attested, ask func(uint32) (string, error)) (crypto.PrivateKey, error) {
+	pinPolicy := piv.PINPolicyAlways
+	switch attested.PINPolicy {
+	case 1:
+		pinPolicy = piv.PINPolicyNever
+	case 2:
+		pinPolicy = piv.PINPolicyOnce
+	}
+	private, err := card.PrivateKey(keySlot, attested.Key, piv.KeyAuth{
+		PINPrompt: func() (string, error) { return ask(serial) },
+		PINPolicy: pinPolicy,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("the key in slot %s of YubiKey %d can't be used: %v", keySlotName, serial, err)
+	}
+	return private, nil
 }

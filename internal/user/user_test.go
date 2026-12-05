@@ -10,9 +10,11 @@ import (
 	"crypto/rsa"
 	"crypto/x509"
 	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -32,9 +34,14 @@ type fakeCard struct {
 	yubiKey *userrequesttest.YubiKey
 	// noKey is a slot 9A the YubiKey attests nothing of.
 	noKey bool
-	// prompts counts how often the PIN was asked for.
-	prompts int
-	closed  bool
+	// prompts counts how often the PIN was asked for, and opens how
+	// often the YubiKey was opened.
+	prompts, opens int
+	closed         bool
+	// verified is whether the PIN was given since it was opened,
+	// which a slot whose PIN policy is once asks for no more of.
+	verified bool
+	closing  sync.Mutex
 }
 
 func (card *fakeCard) Attest(slot piv.Slot) (*x509.Certificate, error) {
@@ -64,8 +71,36 @@ func (card *fakeCard) PrivateKey(slot piv.Slot, public crypto.PublicKey, auth pi
 }
 
 func (card *fakeCard) Close() error {
-	card.closed = true
+	card.closing.Lock()
+	defer card.closing.Unlock()
+	card.closed, card.verified = true, false
 	return nil
+}
+
+// isClosed is for a test that asks while the agent may be letting go.
+func (card *fakeCard) isClosed() bool {
+	card.closing.Lock()
+	defer card.closing.Unlock()
+	return card.closed
+}
+
+func (key *fakeKey) Public() crypto.PublicKey { return key.card.yubiKey.Key.Public() }
+
+// Sign signs as a slot whose PIN policy is once does: it asks for the
+// PIN the first time since the YubiKey was opened.
+func (key *fakeKey) Sign(random io.Reader, digest []byte, options crypto.SignerOpts) ([]byte, error) {
+	if !key.card.verified {
+		key.card.prompts++
+		pin, err := key.auth.PINPrompt()
+		if err != nil {
+			return nil, err
+		}
+		if pin != rightPIN {
+			return nil, piv.AuthErr{Retries: 2}
+		}
+		key.card.verified = true
+	}
+	return key.card.yubiKey.Key.Sign(random, digest, options)
 }
 
 type fakeKey struct {
@@ -102,6 +137,8 @@ func command(t *testing.T, yubiKey *fakeCard, pin string, arguments ...string) *
 			if serial != 0 && serial != userrequesttest.Serial {
 				return nil, 0, errors.New("that YubiKey is not connected")
 			}
+			yubiKey.opens++
+			yubiKey.closed = false
 			return yubiKey, userrequesttest.Serial, nil
 		},
 		askPIN: func(uint32) (string, error) { return pin, nil },
@@ -485,7 +522,13 @@ func TestACommandLineThatCannotBeActedOn(t *testing.T) {
 // is zero.
 func keep(t *testing.T, store, name string, until time.Time) {
 	t.Helper()
-	key, _ := ssh.NewPublicKey(newCard(t, elliptic.P256()).yubiKey.Key.Public())
+	keepFor(t, store, name, until, newCard(t, elliptic.P256()))
+}
+
+// keepFor is keep for the key of a made-up YubiKey.
+func keepFor(t *testing.T, store, name string, until time.Time, card *fakeCard) {
+	t.Helper()
+	key, _ := ssh.NewPublicKey(card.yubiKey.Key.Public())
 	certificate := &ssh.Certificate{
 		Key: key, Serial: 9, CertType: ssh.UserCert, KeyId: "alice@example.com",
 		ValidPrincipals: []string{"alice", "admin"}, ValidBefore: ssh.CertTimeInfinity,

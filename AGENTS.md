@@ -17,9 +17,10 @@ repository so that `go install github.com/ddz/cayk@latest` finds it.
 | --- | --- |
 | `main.go` | Dispatches to `cayk ca`, `cayk host` and `cayk user` |
 | `internal/ca` | `cayk ca`: `sign`, `verify`, `public-key`, `init`, and the ledger |
-| `internal/user` | `cayk user`: `public-key`, `request`, `import`, `list`, `config`, and its store |
+| `internal/user` | `cayk user`: `public-key`, `request`, `import`, `list`, `config`, `agent`, and its store |
 | `internal/userrequest` | A user's request and its wrapped certificate: the files, `Verify`, `Wrap` and `Open`. `cayk ca` and `cayk user` use it |
 | `internal/pivkey` | Opening a YubiKey's PIV application and asking for its PIN, for `cayk ca` and `cayk user` |
+| `internal/sshagent` | An SSH agent's socket and answering on it, for `cayk host agent` and `cayk user agent` |
 | `internal/host` | `cayk host`: `generate`, `public-key`, `request`, `import`, `agent` |
 | `internal/hostrequest` | A host's request and its wrapped certificate: the files, `Verify` and `Wrap`. Both commands use it |
 | `internal/tpmkey` | An SSH key kept in a TPM: generate, key file, load, sign. A host's key and a CA's key in a TPM are both one of these |
@@ -140,6 +141,21 @@ Things to know:
 - **`cayk user list` prints paths and nothing else**, since its
   output is another command's arguments, as in `ssh-add -s pkcs11.so
   $(cayk user list)`. It was first what `config` is now.
+- **`cayk user agent` lets go of a YubiKey it has not used for a
+  while**, since piv-go holds a card exclusively and `request`,
+  `import`, `cayk ca` and the Cayk app all need it too. It keeps it
+  that long so that a slot whose PIN policy is once asks once.
+- **`cayk user agent` asks for the PIN with `$SSH_ASKPASS`**, since
+  an agent is not the program whose terminal the user is at. It does
+  not ask for `$DISPLAY` as OpenSSH does, since a Mac sets none.
+- **The notice of a touch is started after the PIN is asked for.**
+  piv-go asks for the PIN while it signs, so the agent guesses whether
+  it will, by the slot's policy, and the function that asks for the
+  PIN starts the notice when it has an answer.
+- **A socket's path is at most 104 bytes on a Mac**, which a test's
+  own temporary folder exceeds. The agent's tests make a short one.
+- **Go's SSH agent server logs each request it refuses** with the
+  standard logger, as `agent 13: ...`. Both agents show those lines.
 - **A wrapped user certificate carries the request's attestation
   file**, so that `import` can make HPKE's `info` with nothing kept
   from when the request was made.
@@ -206,6 +222,24 @@ Yubico is made up:
   left out, and an empty store. `list`: the paths of the valid ones
   alone, and the same two left out.
 
+- `agent`, added on 2026-12-02, with Go's SSH agent client and the
+  race detector: a certificate and its key offered with no YubiKey
+  opened, a signature asked for by either that verifies, the PIN asked
+  for once while the YubiKey is held, a YubiKey let go of after
+  `--hold` and when the agent stops, an expired certificate's key
+  offered alone, a certificate kept while the agent runs, and what is
+  refused: a key it does not offer, a YubiKey with another key, a
+  wrong PIN, and a YubiKey that is not connected.
+
+- Askpass, added on 2026-12-05, with shell scripts as the program:
+  the PIN as the first line of what it prints, `SSH_ASKPASS_PROMPT`
+  not set for the PIN, though the test has it set, and `none` for a
+  notice, each value of `SSH_ASKPASS_REQUIRE`, a program that is
+  dismissed, answers nothing or is not there, and a notice taken down
+  by stopping its program. With the agent and a made-up YubiKey: the
+  notice of a touch after the PIN, alone for a YubiKey that is held,
+  and taken down after a wrong PIN.
+
 **`cayk user config` with OpenSSH, by hand** on a Mac on 2026-12-02:
 `ssh -G -F` read a file of its output for a store whose path has a
 space in it, and reported the `CertificateFile` it names. The
@@ -222,6 +256,45 @@ with a key in memory, in a test that is not kept, verified the request
 and wrapped a certificate, and not `cayk ca sign`. `import` asked for
 the PIN on the terminal, opened the certificate with the YubiKey and
 kept it, and `ssh-keygen -L` read what it kept.
+
+**`cayk user list` with `ssh-add -s` and a real YubiKey, by hand** on a
+Mac on 2026-12-02, with the same YubiKey and a certificate made and
+imported as the day before: `ssh-add -s libykcs11.dylib $(cayk user
+list)`, with ykcs11 from yubico-piv-tool 2.7.3 and the Mac's own
+`ssh-add` and `ssh-agent`, added the card, and `ssh-add -l` then
+listed the 9A key as ECDSA-CERT beside the plain key. The agent was
+one started for it, with `-P '/nix/store/*'`: `ssh-agent` takes a
+PKCS#11 module only from `/usr/lib` and `/usr/local/lib` unless told
+otherwise, and gpg-agent, as an SSH agent, takes none. `import` with a
+wrong PIN said so with the tries left, and `import` while gpg's
+scdaemon held the YubiKey said that it could not be opened.
+
+**`cayk user agent` with a real YubiKey and a real sshd, by hand** on
+a Mac on 2026-12-02, with the same YubiKey and a certificate made and
+imported as before. The agent ran on a terminal with no
+`SSH_ASKPASS`. `ssh-add -l` listed the certificate and the key through
+it. Then the Mac's `ssh`, OpenSSH 10.6p1, with `IdentityAgent` naming
+the agent and no other key, signed in to an sshd 10.6p1 on the same
+Mac whose `TrustedUserCAKeys` was the authority's key: the agent
+asked for the PIN on its terminal, the YubiKey signed, and sshd
+accepted the certificate by its identity and serial number. An
+`agent` whose socket's path was too long said so. In a second run of
+the agent, two sign-ins one after the other both succeeded, and the
+agent asked for the PIN before the first alone. In a third, with
+`SSH_ASKPASS` naming a script that asks with a dialog, by `osascript`,
+a sign-in succeeded and the agent asked nothing on its terminal.
+
+**`cayk user agent` asking with askpass, with a real YubiKey**, by
+hand on a Mac on 2026-12-05, with the same YubiKey, a new request and
+a certificate made and imported as before. The agent ran with no
+terminal to read from, and `SSH_ASKPASS` naming a script that shows a
+dialog, by `osascript`: one that asks, and for
+`SSH_ASKPASS_PROMPT=none` one with nothing to enter. Two sign-ins to
+the same sshd one after the other both succeeded. For the first the
+script was run for the PIN, and then for the notice of a touch once
+the PIN was entered. For the second it was run for the notice alone.
+Each notice left the screen by itself once the YubiKey was touched,
+and no `osascript` was left running afterwards.
 
 **Two real user's requests**, saved on 2026-11-23 and 2026-11-24 for a
 key in slot 9A of a YubiKey 5C Nano (firmware 5.7.1, ECDSA P-384), with
@@ -288,8 +361,8 @@ On hardware, where nothing has been tried:
   does a TPM whose EK is not from the standard template.
 - A TPM whose owner hierarchy or endorsement hierarchy has an
   authorization. `cayk host` takes both to be empty.
-- `cayk user` with a YubiKey on Linux, with a key on P-256, with a
-  wrong PIN, with other PIN and touch policies than once and always,
+- `cayk user` with a YubiKey on Linux, with a key on P-256, with
+  other PIN and touch policies than once and always,
   and with a YubiKey 4, whose attestation `import` reads the PIN
   policy from.
 - `cayk ca sign` with a YubiKey answering a request from `cayk user`.
@@ -302,11 +375,16 @@ On hardware, where nothing has been tried:
 
 Elsewhere:
 
-- A user certificate `cayk ca sign` made, with sshd.
+- A user certificate `cayk ca sign` made, with sshd. One that a
+  throwaway authority made has signed in.
 - The `CertificateFile` line `cayk user import` prints, with `ssh` and
   a key it reaches through an agent or a PKCS#11 module.
-- `ssh-add -s` with a PKCS#11 module and the files `cayk user list`
-  prints.
+- Signing in to a host with a certificate that `ssh-agent` holds
+  that way, or that `CertificateFile` names.
+- `cayk user agent` letting go of a real YubiKey after `--hold`, and
+  with an askpass program that is not a script written for the test.
+- Askpass with `SSH_ASKPASS_REQUIRE` and a real YubiKey, and with
+  `ssh-askpass` on Linux.
 - `cayk user` in a VM test, and `nix build` on Linux since `cayk user`
   was added.
 - The systemd unit in `docs/host-certificate-request.md` for a host

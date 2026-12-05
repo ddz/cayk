@@ -64,12 +64,14 @@ func Open(serial uint32) (*piv.YubiKey, uint32, error) {
 	return opened[0], serials[0], nil
 }
 
+var errNoTerminal = errors.New("there is no terminal to ask for the PIN on")
+
 // AskPIN reads the PIN from the terminal, without showing it. It is
 // given to the YubiKey and kept nowhere.
 func AskPIN(serial uint32) (string, error) {
 	terminal, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 	if err != nil {
-		return "", errors.New("there is no terminal to ask for the PIN on")
+		return "", errNoTerminal
 	}
 	defer terminal.Close()
 	fmt.Fprintf(terminal, "PIN for YubiKey %d: ", serial)

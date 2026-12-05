@@ -8,7 +8,8 @@
 // the authority wrapped, which only that YubiKey can open, has the
 // YubiKey open it, and keeps the certificate for ssh. list prints the
 // files of what is kept, and config prints them as a file of ssh's
-// configuration.
+// configuration. agent is an SSH agent that offers what is kept, and
+// signs with the YubiKey.
 // docs/cayk-user.md describes them all.
 //
 // The key is one the YubiKey generated already: cayk user makes none.
@@ -23,6 +24,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/go-piv/piv-go/v2/piv"
@@ -50,6 +53,9 @@ for the key in PIV slot 9A of a YubiKey.
       Print the certificates that are kept, as a file of ssh's
       configuration: a CertificateFile line for each, and what it
       says in comments.
+  cayk user agent [options]
+      Offer the certificates that are kept, and sign with their keys
+      on the YubiKey, as an SSH agent.
 
 The key is one the YubiKey generated, on P-256 or P-384, as "ykman piv
 keys generate" has it do. request asks for no PIN and no touch. import
@@ -65,10 +71,17 @@ that config wrote does, included from ~/.ssh/config:
   cayk user config > ~/.ssh/cayk.conf
   Include ~/.ssh/cayk.conf
 
-Or an agent holds the certificates with the YubiKey's keys, which
-ssh-add gives it after the PKCS#11 module that reaches them:
+Or an agent holds the certificates with the YubiKey's keys. cayk user
+agent is one, which needs no module and nothing added to it. Another
+is given them by ssh-add, after the PKCS#11 module that reaches the
+keys:
 
   ssh-add -s pkcs11.so $(cayk user list)
+
+The agent asks for a PIN, and says that a YubiKey waits for a touch,
+with the program $SSH_ASKPASS names, as OpenSSH's agent does, and on
+its own terminal when that names none. $SSH_ASKPASS_REQUIRE is never
+to keep to the terminal, and force to keep to the program.
 
 "cayk user <command> --help" lists a command's options.
 `
@@ -97,7 +110,15 @@ type program struct {
 	openCard func(serial uint32) (card, uint32, error)
 	// askPIN asks whoever is at the terminal for the YubiKey's PIN.
 	askPIN func(serial uint32) (string, error)
+	// agentPIN asks for the PIN as the agent does, which may have
+	// no terminal.
+	agentPIN func(serial uint32) (string, error)
+	// notify shows whoever uses the agent a notice, wherever they
+	// are, and returns what takes it down.
+	notify func(message string) (stop func())
 	now    func() time.Time
+	// wait returns when the agent is to stop.
+	wait func()
 }
 
 // Run runs cayk user with the arguments after those two words, and
@@ -113,8 +134,15 @@ func Run(arguments []string) int {
 			}
 			return key, serial, nil
 		},
-		askPIN: pivkey.AskPIN,
-		now:    time.Now,
+		askPIN:   pivkey.AskPIN,
+		agentPIN: pivkey.AskPINUnattended,
+		notify:   pivkey.Notify,
+		now:      time.Now,
+		wait: func() {
+			signals := make(chan os.Signal, 1)
+			signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+			<-signals
+		},
 	}
 	return program.run(arguments)
 }
@@ -136,6 +164,8 @@ func (program program) run(arguments []string) int {
 		err = program.list(arguments[1:])
 	case "config":
 		err = program.config(arguments[1:])
+	case "agent":
+		err = program.agent(arguments[1:])
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(program.out, usage)
 		return 0
