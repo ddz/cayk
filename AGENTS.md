@@ -91,6 +91,40 @@ Things to know:
   TPM or a terminal, and tests give it others. No test reaches a real
   YubiKey or TPM.
 
+## Merging a pull request
+
+A pull request is merged from the command line, and not with GitHub's
+merge buttons. That leaves one commit on `main`, signed with its
+author's key and not GitHub's, and GitHub still shows the pull request
+as merged.
+
+1. Squash the branch to one signed commit on top of `main`.
+2. Force-push the branch, with `--force-with-lease`, so that the pull
+   request's head is that commit.
+3. Fast-forward `main` to it and push:
+
+   ```bash
+   git checkout main
+   git merge --ff-only <branch>
+   git push origin main
+   ```
+
+Things to know:
+
+- **Ask before pushing `main` or force-pushing**, unless the request
+  says to do so.
+- **GitHub marks a pull request as merged when `main` holds its head
+  commit.** A commit that is amended or rebased after the force-push
+  is another commit, and its pull request stays open.
+- **Each of GitHub's buttons puts another commit on `main`.** A merge
+  commit and a squashed one are signed with GitHub's key, and a rebased
+  one is not signed at all.
+- **Check that the commit is signed before pushing `main`.** The
+  author's git signs commits as it makes them, with `commit.gpgsign`
+  and an SSH key, and one made where that is not set is not signed.
+  `git cat-file commit <commit>` shows a `gpgsig` header for one that
+  is, and GitHub says whether it verified.
+
 ## Why some things are as they are
 
 - **The storage key's template is the TCG's H-2, with an empty unique

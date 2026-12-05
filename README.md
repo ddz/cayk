@@ -6,7 +6,7 @@ use cases.  Your mileage may vary.
 
 The hardware requirements are:
 * YubiKey 4 or newer for the offline CA YubiKey
-* TPM2.0 on Linux hosts
+* TPM 2.0 on Linux hosts
 
 ## Usage
 
@@ -32,11 +32,11 @@ Import this flake and enable in a NixOS configuration:
 ### Offline CA
 
 The CA is designed to be run on a separate air-gapped host. It can use
-a TPM2 or YubiKey 4 or later to store the CA private key. Certificate
+a TPM or YubiKey 4 or later to store the CA private key. Certificate
 signing requests and responses must be manually copied to/from it.
 
 `cayk ca init` initializes the CA using a private key generated in a
-TPM2 or YubiKey 4+ PIV applet.
+TPM or YubiKey 4+ PIV applet.
 
 `cayk ca verify` verifies and prints an attested request.
 
