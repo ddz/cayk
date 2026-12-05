@@ -118,11 +118,11 @@ program holds a YubiKey at a time. A YubiKey with no key in slot 9A
 that it generated, or with one that is not on P-256 or P-384, is not
 offered, and the agent says so once.
 
-The file is what the agent goes by for a YubiKey it has looked at
-before, which it then asks its serial number and no more. A YubiKey
-that has made a new key since is told to `cayk user` by `public-key`
-or `request`, which keep the new one. A certificate for the old key is
-then offered no longer.
+The file says which key a YubiKey is expected to have, and the agent
+offers it once it has seen that key on the YubiKey. A YubiKey that
+has made a new key since is not offered until `public-key` or
+`request` is run for it, which keep the new one. A certificate for
+the old key is then offered no longer.
 
 ## The files
 
@@ -352,24 +352,32 @@ IdentityAgent ~/.local/share/cayk/user/agent.sock
 `SSH_AUTH_SOCK`, set to that path, does the same for `ssh-add -l` and
 whatever else looks there.
 
-It offers each key in the store, after its certificate when it has
-one. A key with no certificate yet is offered alone, and so is one
-whose certificate has expired, or is for another key. It reads the
-store each time it is asked, so a key that `public-key` or `request`
-keeps while the agent runs, and a certificate that `import` keeps, are
-offered from then on. Before it does, it looks at the YubiKeys that
-are connected and keeps the key of one that is new to it, as described
-under [The key before it has a certificate](#the-key-before-it-has-a-certificate).
+It offers each key in the store whose YubiKey is connected, after its
+certificate when it has one. A key with no certificate yet is offered
+alone, and so is one whose certificate has expired, or is for another
+key. It reads the store each time it is asked, so a key that
+`public-key` or `request` keeps while the agent runs, and a
+certificate that `import` keeps, are offered from then on. Before it
+does, it looks at the YubiKeys that are connected and keeps the key of
+one that is new to it, as described under
+[The key before it has a certificate](#the-key-before-it-has-a-certificate).
+
+A key is offered once the agent has its YubiKey open and has seen that
+key in slot 9A, so what it offers, it can sign with. A key whose
+YubiKey is not connected, or is held by another program, or has
+another key in the slot now, is not offered, and the agent says why
+where it was started, once until that changes. Seeing the key asks
+for no PIN and no touch.
 
 It signs with the key in slot 9A of the YubiKey a key's file is named
-for, which must be connected, and must still hold that key. It signs
-with no other key, and takes none: `ssh-add` adds nothing to it.
+for. It signs with no other key, and takes none: `ssh-add` adds
+nothing to it.
 
 | Option | Meaning |
 | --- | --- |
 | `--store` | The folder the keys and certificates are in, as for `import` |
 | `--socket` | The path of the agent's socket. Unless given, `$XDG_RUNTIME_DIR/cayk/user-agent.sock`, or `agent.sock` in the store where that variable is not set, as on a Mac |
-| `--hold` | How long the agent keeps a YubiKey it signed with, as in `5m` or `30s`. Unless given, 5 minutes. `0` lets go after every signature |
+| `--hold` | How long the agent keeps a YubiKey it offered or signed with, as in `5m` or `30s`. Unless given, 5 minutes. `0` lets go after every use |
 
 ### The PIN and the touch
 
@@ -431,15 +439,38 @@ in one.
 ### Holding the YubiKey
 
 One program holds a YubiKey at a time. The agent opens a YubiKey when
-it is first asked to sign with it, and keeps it for as long as `--hold`
-says after the last signature. In that time:
+it is asked what it offers, which `ssh` asks before it signs in, and
+keeps it for as long as `--hold` says after it was last offered or
+signed with. In that time:
 
 - A slot whose PIN policy is once asks for no PIN again.
 - No other program opens that YubiKey: not `cayk user request` or
-  `import`, not `cayk ca`, and not the Cayk app.
+  `import`, not `cayk ca`, not the Cayk app, and not GnuPG's
+  `scdaemon`.
 
-With `--hold 0` the agent lets go after every signature, and a slot
-whose PIN policy is once asks for the PIN each time.
+The agent lets go of every YubiKey sooner when it is told to, as
+[yubikey-agent](https://github.com/FiloSottile/yubikey-agent) is, by
+either of:
+
+```bash
+ssh-add -D
+kill -HUP <the agent's process>
+```
+
+`ssh-add -D` asks an agent to remove every key. This one has none to
+remove, and offers the same keys when it is next asked, with their
+YubiKeys opened anew.
+
+It is the same the other way about. While another program holds a
+YubiKey, the agent can't open it, and offers nothing of it. GnuPG's
+`scdaemon` keeps a YubiKey once it has used it, until it is stopped:
+
+```bash
+gpgconf --kill scdaemon
+```
+
+With `--hold 0` the agent lets go after every use, and a slot whose
+PIN policy is once asks for the PIN each time.
 
 ## What a request does not prove
 

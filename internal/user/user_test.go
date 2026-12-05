@@ -46,6 +46,8 @@ type fakeCard struct {
 	// which a slot whose PIN policy is once asks for no more of.
 	verified bool
 	closing  sync.Mutex
+	// away is a YubiKey that is not connected now.
+	away bool
 }
 
 func (card *fakeCard) Attest(slot piv.Slot) (*x509.Certificate, error) {
@@ -60,6 +62,9 @@ func (card *fakeCard) Attest(slot piv.Slot) (*x509.Certificate, error) {
 }
 
 func (card *fakeCard) AttestationCertificate() (*x509.Certificate, error) {
+	if card.away {
+		return nil, errors.New("the smart card has been removed")
+	}
 	return card.yubiKey.F9, nil
 }
 

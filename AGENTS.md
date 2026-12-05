@@ -173,16 +173,21 @@ Things to know:
   what went wrong goes to standard error. Its output is redirected to
   a file that `ssh` reads.
 - **`cayk user agent` goes by the public key files in the store** for
-  what it offers, with a certificate or without, so that listing has
-  no YubiKey attest. So `public-key` and `request` keep that file,
+  which key a YubiKey is to have, with a certificate or without. So
+  `public-key` and `request` keep that file,
   which only `import` did at first, and `agent` and `config` keep it
   for a connected YubiKey the store has none for. That was added
   after a first run on Linux, where an agent started before
   `public-key` was run offered nothing.
-- **The agent opens each connected YubiKey whenever it is asked what
-  it offers**, for its serial number, and lets go at once. It does not
-  while it signs: it could not open the one it holds, and whoever
-  asks is not to wait for a touch.
+- **The agent opens a YubiKey and sees its key before it offers
+  it**, and holds it from then on, as yubikey-agent does. It offered
+  what the store had at first, with no YubiKey opened, and so offered
+  keys it then could not sign with, as when GnuPG's scdaemon held the
+  YubiKey. While it signs it opens nothing and offers what it last
+  did: whoever asks is not to wait for a touch.
+- **`ssh-add -D` and a hangup signal have the agent let go**, as
+  they have yubikey-agent, since nothing else has a program that
+  holds a YubiKey exclusively give way to another.
 - **Go's SSH agent server gives `Sign` the key as the bytes the client
   sent**, an `*agent.Key` and not a parsed key or certificate. The
   agent parses it to find a certificate's key.
@@ -286,13 +291,20 @@ Yubico is made up:
   alone, and the same two left out.
 
 - `agent`, added on 2026-12-02, with Go's SSH agent client and the
-  race detector: a certificate and its key offered with no YubiKey
-  opened, a signature asked for by either that verifies, the PIN asked
+  race detector: a certificate and its key offered, a signature asked for by either that verifies, the PIN asked
   for once while the YubiKey is held, a YubiKey let go of after
   `--hold` and when the agent stops, an expired certificate's key
   offered alone, a certificate kept while the agent runs, and what is
   refused: a key it does not offer, a YubiKey with another key, a
   wrong PIN, and a YubiKey that is not connected.
+
+- Offering what is connected, and letting go, added on 2026-12-05: a
+  key offered once its YubiKey is opened and seen to have it, with no
+  PIN asked for, and the YubiKey held from then on. A key not offered,
+  with why said once, when its YubiKey is not connected, is taken out
+  while it is held, or has another key. Every YubiKey let go of at
+  `ssh-add -D` and at a hangup signal, and opened again the next time
+  the agent is asked what it offers.
 
 - A key with no certificate, added on 2026-12-05: `public-key` and
   `request` keeping the public key, and `public-key` printing it when
@@ -374,6 +386,17 @@ and the askpass script as before. Two signatures were asked for with
 `ssh-keygen -Y sign` through the agent, one after the other, and
 both were made at a touch. The script was run once, for the PIN
 before the first, with `SSH_ASKPASS_PROMPT` not set.
+
+**The agent holding a real YubiKey and letting go**, by hand on a Mac
+on 2026-12-05, with the same YubiKey, a store that was new and the
+askpass script as before. `cayk user public-key` with another store
+stood for another program. It opened the YubiKey before the agent
+was asked anything, and could not after `ssh-add -l` through the
+agent, which listed the key and asked for no PIN. It could again
+after `ssh-add -D`, and after a hangup signal, each of which the
+agent said it let go for, and `ssh-add -l` listed the key again after
+each. A signature with `ssh-keygen -Y sign` in between was made,
+with the PIN asked for once.
 
 **What does not cancel a signature**, by hand on a Mac on 2026-12-05
 with the same YubiKey, in a test that is not kept. `Close` on the
@@ -499,6 +522,10 @@ Elsewhere:
   that way, or that `CertificateFile` names.
 - `cayk user agent` letting go of a real YubiKey after `--hold`, and
   with an askpass program that is not a script written for the test.
+- The agent with GnuPG's scdaemon: a key not offered while scdaemon
+  holds the YubiKey, offered once it is stopped, and scdaemon
+  reaching the YubiKey after `ssh-add -D`. And any of holding and
+  letting go on Linux.
 - `agent` and `config` finding a real YubiKey on Linux, and one that
   is connected while the agent runs.
 - Askpass with `SSH_ASKPASS_REQUIRE` and a real YubiKey, and with

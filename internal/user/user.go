@@ -55,8 +55,9 @@ for the key in PIV slot 9A of a YubiKey.
       an IdentityFile line for each key, and a CertificateFile line
       once it has a certificate, with what it says in comments.
   cayk user agent [options]
-      Offer the keys that are kept, each with its certificate once it
-      has one, and sign with them on the YubiKey, as an SSH agent.
+      Offer the keys that are kept whose YubiKeys are connected, each
+      with its certificate once it has one, and sign with them on the
+      YubiKey, as an SSH agent.
 
 The key is one the YubiKey generated, on P-256 or P-384, as "ykman piv
 keys generate" has it do. request asks for no PIN and no touch. import
@@ -88,6 +89,10 @@ OpenSSH's agent does, and on its own terminal when that names none.
 $SSH_ASKPASS_REQUIRE is never to keep to the terminal, and force to
 keep to the program. A YubiKey that waits for a touch blinks, and
 nothing else says so.
+
+The agent holds a YubiKey whose key it offers, and no other program
+can open one that is held. "ssh-add -D" through the agent, or a hangup
+signal to it, has it let go until it is next asked what it offers.
 
 "cayk user <command> --help" lists a command's options.
 `
@@ -126,6 +131,9 @@ type program struct {
 	now      func() time.Time
 	// wait returns when the agent is to stop.
 	wait func()
+	// hangup has do called at each hangup signal, until stop is
+	// called.
+	hangup func(do func()) (stop func())
 }
 
 // Run runs cayk user with the arguments after those two words, and
@@ -151,6 +159,25 @@ func Run(arguments []string) int {
 			signals := make(chan os.Signal, 1)
 			signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
 			<-signals
+		},
+		hangup: func(do func()) func() {
+			signals := make(chan os.Signal, 1)
+			signal.Notify(signals, syscall.SIGHUP)
+			done := make(chan struct{})
+			go func() {
+				for {
+					select {
+					case <-signals:
+						do()
+					case <-done:
+						return
+					}
+				}
+			}()
+			return func() {
+				signal.Stop(signals)
+				close(done)
+			}
 		},
 	}
 	return program.run(arguments)

@@ -29,17 +29,19 @@ import (
 // certificate that is kept while it runs is offered from then on. And
 // it looks first at the YubiKeys that are connected, and keeps the key
 // of one it has no key of, so that a YubiKey is offered with nothing
-// run for it beforehand. A YubiKey whose key is kept is asked who it is
-// and no more.
+// run for it beforehand.
 //
-// It holds a YubiKey only to sign, and lets go of it once it has gone
-// unused for a while, since one program holds a YubiKey at a time.
+// It offers a key only once it has the YubiKey open and has seen that
+// key in its slot, as yubikey-agent does: what it offers, it can sign
+// with. It holds a YubiKey from then on, until it has gone unused for a
+// while or it is told to let go, by ssh-add -D or a hangup signal,
+// since one program holds a YubiKey at a time.
 
 // The agent's socket, in the store unless told otherwise.
 const socketName = "agent.sock"
 
-// How long the agent keeps a YubiKey it has signed with unless told
-// otherwise. While it does, a slot whose PIN policy is once asks for
+// How long the agent keeps a YubiKey it has offered or signed with
+// unless told otherwise. While it does, a slot whose PIN policy is once asks for
 // no PIN again.
 const defaultHold = 5 * time.Minute
 
@@ -79,6 +81,14 @@ type userAgent struct {
 	// passed are the YubiKeys that were found to have no key to
 	// offer, which is said once for each.
 	passed map[uint32]bool
+	// unreached is why each key in the store was not offered when
+	// it was last asked for, which is said when it changes.
+	unreached map[string]string
+
+	// offered is what was last offered, for whoever asks while a
+	// signature is being made, and offering guards it.
+	offering sync.Mutex
+	offered  []*agent.Key
 }
 
 var errOnlySigns = errors.New("this agent only signs with the keys cayk user keeps")
@@ -94,14 +104,8 @@ func serialOf(name string) (uint32, bool) {
 }
 
 // find looks at the YubiKeys that are connected, for one the store has
-// no key of. It looks at none while a signature is being made, which
-// may be waiting for a touch: whoever asks what is offered is not kept
-// waiting for that.
+// no key of. The caller holds the mutex.
 func (keys *userAgent) find() []error {
-	if !keys.mutex.TryLock() {
-		return nil
-	}
-	defer keys.mutex.Unlock()
 	return keys.program.find(keys.store, keys.passed)
 }
 
@@ -166,9 +170,20 @@ func (key keptKey) offered(now time.Time) *ssh.Certificate {
 	return key.certificate.certificate
 }
 
-// List offers each key, after its certificate when it has one that is
-// valid now.
+// List offers each key whose YubiKey is connected and has that key in
+// its slot now, after its certificate when it has one that is valid
+// now. It opens each such YubiKey to see, and holds it from then on.
+//
+// While a signature is being made, which may be waiting for a touch,
+// it opens nothing and offers what it last did: whoever asks is not
+// kept waiting for that.
 func (keys *userAgent) List() ([]*agent.Key, error) {
+	if !keys.mutex.TryLock() {
+		keys.offering.Lock()
+		defer keys.offering.Unlock()
+		return keys.offered, nil
+	}
+	defer keys.mutex.Unlock()
 	keys.find()
 	usable, err := keys.usable()
 	if err != nil {
@@ -177,6 +192,19 @@ func (keys *userAgent) List() ([]*agent.Key, error) {
 	now := keys.program.now()
 	var identities []*agent.Key
 	for _, key := range usable {
+		serial, _ := serialOf(key.name)
+		yubiKey, err := keys.open(serial, key.key)
+		if err != nil {
+			// Said when it changes, and not each time ssh
+			// asks.
+			if keys.unreached[key.name] != err.Error() {
+				fmt.Fprintf(keys.program.err, "cayk user: %s is not offered: %v\n", key.name, err)
+			}
+			keys.unreached[key.name] = err.Error()
+			continue
+		}
+		delete(keys.unreached, key.name)
+		keys.keep(serial, yubiKey)
 		comment := key.comment
 		if comment == "" {
 			comment = key.name
@@ -186,6 +214,9 @@ func (keys *userAgent) List() ([]*agent.Key, error) {
 		}
 		identities = append(identities, &agent.Key{Format: key.key.Type(), Blob: key.key.Marshal(), Comment: comment})
 	}
+	keys.offering.Lock()
+	keys.offered = identities
+	keys.offering.Unlock()
 	return identities, nil
 }
 
@@ -223,9 +254,18 @@ func (keys *userAgent) SignWithFlags(key ssh.PublicKey, data []byte, _ agent.Sig
 	return keys.Sign(key, data)
 }
 
-func (keys *userAgent) Add(agent.AddedKey) error       { return errOnlySigns }
-func (keys *userAgent) Remove(ssh.PublicKey) error     { return errOnlySigns }
-func (keys *userAgent) RemoveAll() error               { return errOnlySigns }
+func (keys *userAgent) Add(agent.AddedKey) error   { return errOnlySigns }
+func (keys *userAgent) Remove(ssh.PublicKey) error { return errOnlySigns }
+
+// RemoveAll is what ssh-add -D asks. The agent has no keys to remove,
+// and lets go of every YubiKey, as yubikey-agent does, so that another
+// program can open one. It opens them again when it is next asked what
+// it offers.
+func (keys *userAgent) RemoveAll() error {
+	keys.letGo("ssh-add -D asked")
+	return nil
+}
+
 func (keys *userAgent) Lock([]byte) error              { return errOnlySigns }
 func (keys *userAgent) Unlock([]byte) error            { return errOnlySigns }
 func (keys *userAgent) Signers() ([]ssh.Signer, error) { return nil, errOnlySigns }
@@ -254,26 +294,36 @@ func (keys *userAgent) sign(serial uint32, key ssh.PublicKey, data []byte) (*ssh
 		keys.release(serial, yubiKey)
 		return nil, fmt.Errorf("YubiKey %d did not sign: %v", serial, pivkey.DescribeError(err))
 	}
-	if keys.hold <= 0 {
-		keys.release(serial, yubiKey)
-		return signature, nil
-	}
+	keys.keep(serial, yubiKey)
+	return signature, nil
+}
+
+// keep holds a YubiKey that was just offered or signed with for as
+// long as the agent holds one, counted from now, or lets go of it at
+// once when that is no time. The caller holds the mutex.
+func (keys *userAgent) keep(serial uint32, yubiKey *held) {
 	if yubiKey.release != nil {
 		yubiKey.release.Stop()
+	}
+	if keys.hold <= 0 {
+		keys.release(serial, yubiKey)
+		return
 	}
 	yubiKey.release = time.AfterFunc(keys.hold, func() {
 		keys.mutex.Lock()
 		defer keys.mutex.Unlock()
 		keys.release(serial, yubiKey)
 	})
-	return signature, nil
 }
 
 // open is the YubiKey with the given serial number, held already or
 // opened now. The caller holds the mutex.
 func (keys *userAgent) open(serial uint32, key ssh.PublicKey) (*held, error) {
 	if yubiKey := keys.held[serial]; yubiKey != nil {
-		if bytes.Equal(yubiKey.signer.PublicKey().Marshal(), key.Marshal()) {
+		// One that was taken out since answers nothing, and is
+		// opened anew if it is back.
+		_, err := yubiKey.card.AttestationCertificate()
+		if err == nil && bytes.Equal(yubiKey.signer.PublicKey().Marshal(), key.Marshal()) {
 			return yubiKey, nil
 		}
 		keys.release(serial, yubiKey)
@@ -330,12 +380,26 @@ func (keys *userAgent) release(serial uint32, yubiKey *held) {
 }
 
 // releaseAll lets go of every YubiKey, once whoever is signing has
-// finished.
-func (keys *userAgent) releaseAll() {
+// finished, and returns how many it held.
+func (keys *userAgent) releaseAll() int {
 	keys.mutex.Lock()
 	defer keys.mutex.Unlock()
+	held := len(keys.held)
 	for serial, yubiKey := range keys.held {
 		keys.release(serial, yubiKey)
+	}
+	return held
+}
+
+// letGo lets go of every YubiKey because it was asked to, and says so.
+func (keys *userAgent) letGo(why string) {
+	switch held := keys.releaseAll(); held {
+	case 0:
+		fmt.Fprintf(keys.program.err, "No YubiKey is held to let go of, which %s.\n", why)
+	case 1:
+		fmt.Fprintf(keys.program.err, "Let go of the YubiKey, since %s. It is opened again when the agent is next asked what it offers.\n", why)
+	default:
+		fmt.Fprintf(keys.program.err, "Let go of %d YubiKeys, since %s. They are opened again when the agent is next asked what it offers.\n", held, why)
 	}
 }
 
@@ -343,7 +407,7 @@ func (program program) agent(arguments []string) error {
 	flags := program.flags("agent", "[options]")
 	store := storeFlag(flags)
 	socket := socketFlag(flags)
-	hold := flags.Duration("hold", defaultHold, "the `time` the agent keeps a YubiKey it signed with, as in 5m or 30s, in which no other program can open it and a slot whose PIN policy is once asks for no PIN again; 0 lets go after every signature")
+	hold := flags.Duration("hold", defaultHold, "the `time` the agent keeps a YubiKey it offered or signed with, as in 5m or 30s, in which no other program can open it and a slot whose PIN policy is once asks for no PIN again; 0 lets go after every use")
 	if err := cli.Parse(flags, arguments, 0, "no arguments"); err != nil {
 		return err
 	}
@@ -354,7 +418,7 @@ func (program program) agent(arguments []string) error {
 	if err != nil {
 		return err
 	}
-	keys := &userAgent{program: program, store: store, hold: *hold, held: map[uint32]*held{}, passed: map[uint32]bool{}}
+	keys := &userAgent{program: program, store: store, hold: *hold, held: map[uint32]*held{}, passed: map[uint32]bool{}, unreached: map[string]string{}}
 	// A YubiKey that can't be looked at is said now, and each time
 	// the agent is started, not each time ssh asks.
 	for _, err := range keys.find() {
@@ -374,6 +438,7 @@ func (program program) agent(arguments []string) error {
 	defer os.Remove(path)
 	defer listener.Close()
 	defer keys.releaseAll()
+	defer program.hangup(func() { keys.letGo("a hangup signal asked") })()
 	go sshagent.Serve(listener, keys)
 
 	fmt.Fprintf(program.out, "Agent for the keys and certificates in %s\n", store.folder)
