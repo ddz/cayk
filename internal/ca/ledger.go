@@ -35,7 +35,8 @@ type entry struct {
 	YubiKeySerial     uint64 `json:"yubiKeySerial,omitempty"`
 	Slot              string `json:"slot,omitempty"`
 	// AppAttestKeyID names the Mac whose Cayk made the request, and
-	// AppAttestCounter orders that Mac's requests.
+	// AppAttestCounter orders that Mac's requests. A request from
+	// cayk user has neither.
 	AppAttestKeyID   string `json:"appAttestKeyId,omitempty"`
 	AppAttestCounter uint32 `json:"appAttestCounter,omitempty"`
 

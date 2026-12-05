@@ -12,8 +12,8 @@ import (
 	"github.com/google/go-tpm/tpm2/transport/simulator"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/ddz/cayk/internal/ca/requesttest"
 	"github.com/ddz/cayk/internal/tpmkey"
+	"github.com/ddz/cayk/internal/userrequest/userrequesttest"
 )
 
 // kept is a TPM that stays open when cayk ca closes it, as a real one
@@ -81,7 +81,7 @@ func TestAnAuthorityInTheTPM(t *testing.T) {
 	}
 
 	// It signs as a YubiKey's does, with a ledger of its own.
-	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 	signed := tpmCommand(t, tpm, append(trusting(folder), "--tpm", "--store", store, "-I", "alice", "-n", "alice", "-V", "+1d", archive)...)
 	if signed.status != 0 || signed.opened != 0 {
 		t.Fatalf("sign: status %d, YubiKey opened %d times: %s", signed.status, signed.opened, signed.err.String())

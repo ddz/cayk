@@ -9,8 +9,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/ddz/cayk/internal/ca/requesttest"
 	"github.com/ddz/cayk/internal/hostrequest/hostrequesttest"
+	"github.com/ddz/cayk/internal/userrequest/userrequesttest"
 )
 
 const hostName = "web1.example.com"
@@ -176,7 +176,7 @@ func TestAUsersAndAHostsRequestAreSignedInOneRun(t *testing.T) {
 	folder := t.TempDir()
 	host := hostrequesttest.Make(t, hostName)
 	archive := host.Write(t, folder)
-	yubiKey := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	yubiKey := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 
 	run := command(t, authorityKey(t), append(trusting(folder), "--tpm-ca", filepath.Join(folder, "tpm-maker.pem"), "-I", "both", "-n", "both", yubiKey, archive)...)
 
