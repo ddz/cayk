@@ -81,6 +81,10 @@ Things to know:
   hand, and a long example command is broken with a backslash. Tables,
   code blocks and long commands in Markdown are left as they are.
 - **PIV slots in upper case**: 9A, 9C, 9D, 9E.
+- **What an agent prints is in `agent_output.go`** of its package,
+  a function to a message: `internal/host` for `cayk host agent` and
+  `internal/user` for `cayk user agent`. A new message of an agent's
+  goes there, and the two say the same thing the same way.
 - **Plain, declarative prose** in comments, docs and messages. An error
   says what happened and what to do about it.
 - **Documents describe what cayk does.** What was tested, when and

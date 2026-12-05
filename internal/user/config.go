@@ -274,17 +274,6 @@ func validUntil(certificate *ssh.Certificate) string {
 	return time.Unix(int64(certificate.ValidBefore), 0).Local().Format("2006-01-02 at 15:04")
 }
 
-// oneLine is text from a certificate, which its authority chose, as it
-// is safe to write in a comment: on one line.
-func oneLine(text string) string {
-	return strings.Map(func(character rune) rune {
-		if character < ' ' || character == 0x7f {
-			return '?'
-		}
-		return character
-	}, text)
-}
-
 // readCertificate reads a certificate's file as import saved it. It
 // checks no signature: import did, and ssh's host will.
 func readCertificate(path string) (*ssh.Certificate, string, error) {

@@ -96,7 +96,7 @@ func TestAgentWritesWhatSSHDReads(t *testing.T) {
 
 	// Before there is a certificate, sshd is given the key alone.
 	directives, without := configure()
-	for _, want := range []string{"Store: " + host.data + "\n", "Key: host " + host.hostKey.Type() + " " + ssh.FingerprintSHA256(host.hostKey) + "\n", "Socket: " + socket + "\n", "sshd configuration: " + filepath.Join(runtime, directivesName) + "\n"} {
+	for _, want := range []string{"Store: " + host.data + "\n", "Key: host " + host.hostKey.Type() + " " + ssh.FingerprintSHA256(host.hostKey) + "\n", "Socket: " + socket + "\n", "Configuration: " + filepath.Join(runtime, directivesName) + "\n"} {
 		if !strings.Contains(without.out.String(), want) {
 			t.Errorf("the agent printed %q, which lacks %q", without.out.String(), want)
 		}

@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/rand"
-	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -91,8 +90,6 @@ type userAgent struct {
 	offered  []*agent.Key
 }
 
-var errOnlySigns = errors.New("this agent only signs with the keys cayk user keeps")
-
 // serialOf is the serial number of the YubiKey a key in the store is
 // on, which its name holds, as in "yubikey-12345678-9A".
 func serialOf(name string) (uint32, bool) {
@@ -126,7 +123,7 @@ func (program program) find(store *store, passed map[uint32]bool) []error {
 		}
 		pass := func(err error) {
 			if !passed[serial] {
-				fmt.Fprintf(program.err, "cayk user: YubiKey %d: not offered: %v\n", serial, err)
+				program.printYubiKeyNotOffered(serial, err)
 			}
 			passed[serial] = true
 		}
@@ -140,7 +137,7 @@ func (program program) find(store *store, passed map[uint32]bool) []error {
 			pass(err)
 			return
 		}
-		fmt.Fprintf(program.err, "YubiKey %d: kept key %s\n", serial, ssh.FingerprintSHA256(key))
+		program.printKeyKept(serial, key)
 	})
 }
 
@@ -198,7 +195,7 @@ func (keys *userAgent) List() ([]*agent.Key, error) {
 			// Said when it changes, and not each time ssh
 			// asks.
 			if keys.unreached[key.name] != err.Error() {
-				fmt.Fprintf(keys.program.err, "cayk user: %s: not offered: %v\n", key.name, err)
+				keys.program.printKeyNotOffered(key.name, err)
 			}
 			keys.unreached[key.name] = err.Error()
 			continue
@@ -241,7 +238,7 @@ func (keys *userAgent) Sign(wanted ssh.PublicKey, data []byte) (*ssh.Signature, 
 		serial, _ := serialOf(key.name)
 		signature, err := keys.sign(serial, key.key, data)
 		if err != nil {
-			fmt.Fprintf(keys.program.err, "cayk user: %v\n", err)
+			keys.program.printNotSigned(err)
 		}
 		return signature, err
 	}
@@ -291,7 +288,7 @@ func (keys *userAgent) sign(serial uint32, key ssh.PublicKey, data []byte) (*ssh
 		// A YubiKey that was taken out, or that refused, is
 		// opened anew the next time.
 		keys.release(serial, yubiKey)
-		return nil, fmt.Errorf("YubiKey %d did not sign: %v", serial, pivkey.DescribeError(err))
+		return nil, errDidNotSign(serial, pivkey.DescribeError(err))
 	}
 	keys.keep(serial, yubiKey)
 	return signature, nil
@@ -353,14 +350,14 @@ func (keys *userAgent) signer(card card, serial uint32, key ssh.PublicKey) (*hel
 	}
 	signing, signs := private.(crypto.Signer)
 	if !signs {
-		return nil, fmt.Errorf("the key in slot %s of YubiKey %d does not sign", keySlotName, serial)
+		return nil, errKeyDoesNotSign(serial)
 	}
 	signer, err := ssh.NewSignerFromSigner(signing)
 	if err != nil {
-		return nil, fmt.Errorf("the key in slot %s of YubiKey %d is of a type SSH has no encoding for: %v", keySlotName, serial, err)
+		return nil, errKeyNotForSSH(serial, err)
 	}
 	if !bytes.Equal(signer.PublicKey().Marshal(), key.Marshal()) {
-		return nil, fmt.Errorf("the key now in slot %s of YubiKey %d is another than the one kept for it, which cayk user public-key keeps anew, and a new request asks a certificate for", keySlotName, serial)
+		return nil, errAnotherKey(serial)
 	}
 	return &held{card: card, signer: signer}, nil
 }
@@ -397,7 +394,7 @@ func (program program) agent(arguments []string) error {
 		return err
 	}
 	if *hold < 0 {
-		return cli.Usagef("--hold is a time, as in 5m, and not less than 0")
+		return errHold()
 	}
 	path, err := socketPath(*socket, store)
 	if err != nil {
@@ -407,7 +404,7 @@ func (program program) agent(arguments []string) error {
 	// A YubiKey that can't be looked at is said now, and each time
 	// the agent is started, not each time ssh asks.
 	for _, err := range keys.find() {
-		fmt.Fprintf(program.err, "cayk user: %v: one program holds a YubiKey at a time\n", err)
+		program.printYubiKeyNotLookedAt(err)
 	}
 	// What is wrong with the store is said now, not to the first ssh
 	// that asks.
@@ -418,7 +415,7 @@ func (program program) agent(arguments []string) error {
 
 	listener, err := sshagent.Listen(path, 0o700)
 	if err != nil {
-		return fmt.Errorf("the agent can't answer on %s: %v", path, err)
+		return errCantAnswer(path, err)
 	}
 	defer os.Remove(path)
 	defer listener.Close()
@@ -426,37 +423,27 @@ func (program program) agent(arguments []string) error {
 	defer program.hangup(keys.releaseAll)()
 	go sshagent.Serve(listener, keys)
 
-	// What a log is read for, a fact to a line, and the socket last.
-	fmt.Fprintf(program.out, "Store: %s\n", store.folder)
+	program.printStore(store.folder)
 	if len(usable) == 0 {
-		fmt.Fprintln(program.out, "Keys: none")
+		program.printNoKeys()
 	}
 	now := program.now()
 	for _, key := range usable {
-		fmt.Fprintf(program.out, "Key: %s %s %s\n", key.name, key.key.Type(), ssh.FingerprintSHA256(key.key))
+		program.printKey(key.name, key.key)
 		// A certificate has a line when it is offered, and one
 		// that is not is said as what is wrong is.
 		switch certificate := key.offered(now); {
 		case certificate != nil:
-			fmt.Fprintf(program.out, "Certificate: %s: %s, serial %d%s\n", key.name, oneLine(certificate.KeyId), certificate.Serial, ends(certificate))
+			program.printCertificate(key.name, certificate)
 		case key.certificate != nil:
-			fmt.Fprintf(program.err, "cayk user: %s: certificate not offered: expired\n", key.name)
+			program.printCertificateExpired(key.name)
 		case key.other != nil:
-			fmt.Fprintf(program.err, "cayk user: %s: certificate not offered: for another key\n", key.name)
+			program.printCertificateForAnotherKey(key.name)
 		}
 	}
-	fmt.Fprintf(program.out, "Socket: %s\n", path)
+	program.printSocket(path)
 	program.wait()
 	return nil
-}
-
-// ends is when a certificate ends, as a log has it after what else it
-// says of one, and nothing for one with no end.
-func ends(certificate *ssh.Certificate) string {
-	if certificate.ValidBefore == ssh.CertTimeInfinity {
-		return ""
-	}
-	return ", until " + time.Unix(int64(certificate.ValidBefore), 0).UTC().Format(time.RFC3339)
 }
 
 // socketFlag gives a command the option that says where the agent's
@@ -470,7 +457,7 @@ func socketFlag(flags *flag.FlagSet) *string {
 func socketPath(socket string, store *store) (string, error) {
 	if socket == "" {
 		if socket = defaultSocket(store.folder); socket == "" {
-			return "", errors.New("there is no home folder for the agent's socket, so --socket must name a path")
+			return "", errNoSocket()
 		}
 	}
 	return filepath.Abs(socket)

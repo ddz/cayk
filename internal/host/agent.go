@@ -4,12 +4,10 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/google/go-tpm/tpm2/transport"
 	"golang.org/x/crypto/ssh"
@@ -29,18 +27,12 @@ import (
 // otherwise. On a host with systemd it is gone by the next start.
 const defaultRuntime = "/run/cayk"
 
-// What the host key is called in what the agent prints, where cayk
-// user agent has a key's name.
-const keyLabel = "host"
-
 // The agent's socket, in that folder.
 const socketName = "host-agent.sock"
 
 // A keyAgent is an SSH agent that holds the host key, loaded in the
 // TPM, and nothing else.
 type keyAgent struct{ signer ssh.Signer }
-
-var errOnlySigns = errors.New("this agent only signs with the host key")
 
 func (keys *keyAgent) List() ([]*agent.Key, error) {
 	public := keys.signer.PublicKey()
@@ -84,7 +76,7 @@ func (program program) agent(arguments []string) error {
 		return err
 	}
 	if strings.ContainsAny(runtime, "\"\n\r") {
-		return cli.Usagef("--directory names a path sshd's configuration can't hold: %q", runtime)
+		return errDirectory(runtime)
 	}
 	socket := filepath.Join(runtime, socketName)
 	stored, err := store.key()
@@ -107,15 +99,12 @@ func (program program) agent(arguments []string) error {
 	// directives too, and is not a failure.
 	var without string
 	certificate, parsed, err := openCertificate(tpm, store, sshKey)
-	offers := ""
 	switch {
 	case errors.Is(err, errNoCertificate):
-		without = "No certificate has been imported for the host key."
+		without = noteNoCertificate()
 	case err != nil:
-		without = "The certificate that was imported is not offered: " + strings.ReplaceAll(err.Error(), "\n", " ")
-		fmt.Fprintf(program.err, "cayk host: %s: certificate not offered: %v\n", keyLabel, err)
-	default:
-		offers = fmt.Sprintf("%s, serial %d%s", strings.Join(strings.Fields(parsed.KeyId), " "), parsed.Serial, validUntil(parsed))
+		without = noteCertificateNotOffered(err)
+		program.printCertificateNotOffered(err)
 	}
 
 	// The key stays loaded for as long as the agent runs, so that a
@@ -131,7 +120,7 @@ func (program program) agent(arguments []string) error {
 
 	listener, err := sshagent.Listen(socket, 0o755)
 	if err != nil {
-		return fmt.Errorf("the agent can't answer on %s: %v", socket, err)
+		return errCantAnswer(socket, err)
 	}
 	defer listener.Close()
 	go sshagent.Serve(listener, keys)
@@ -141,28 +130,17 @@ func (program program) agent(arguments []string) error {
 		return err
 	}
 	if err := notifyReady(); err != nil {
-		return fmt.Errorf("systemd can't be told that the agent is answering: %v", err)
+		return errCantNotify(err)
 	}
-	// What a journal is read for, a fact to a line.
-	// The same lines as cayk user agent prints, and sshd's last.
-	fmt.Fprintf(program.out, "Store: %s\n", store.folder)
-	fmt.Fprintf(program.out, "Key: %s %s %s\n", keyLabel, sshKey.Type(), ssh.FingerprintSHA256(sshKey))
-	if offers != "" {
-		fmt.Fprintf(program.out, "Certificate: %s: %s\n", keyLabel, offers)
+	program.printStore(store.folder)
+	program.printKey(sshKey)
+	if parsed != nil {
+		program.printCertificate(parsed)
 	}
-	fmt.Fprintf(program.out, "Socket: %s\n", socket)
-	fmt.Fprintf(program.out, "sshd configuration: %s\n", filepath.Join(runtime, directivesName))
+	program.printSocket(socket)
+	program.printSSHDConfiguration(filepath.Join(runtime, directivesName))
 	program.wait()
 	return nil
-}
-
-// validUntil is when a certificate ends, as cayk user agent prints
-// it after what else it says of one, and nothing for one with no end.
-func validUntil(certificate *ssh.Certificate) string {
-	if certificate.ValidBefore == ssh.CertTimeInfinity {
-		return ""
-	}
-	return ", until " + time.Unix(int64(certificate.ValidBefore), 0).UTC().Format(time.RFC3339)
 }
 
 // openCertificate has the TPM open the wrapped certificate in the
@@ -183,7 +161,7 @@ func openCertificate(tpm transport.TPM, store *store, hostKey ssh.PublicKey) ([]
 	// to expire.
 	certificate, err := hostCertificate(contents, hostKey, nil)
 	if err != nil {
-		return nil, nil, fmt.Errorf("the certificate is refused: %v", err)
+		return nil, nil, errCertificateRefused(err)
 	}
 	return contents, certificate, nil
 }

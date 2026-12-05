@@ -180,7 +180,7 @@ func TestTheAgentOffersACertificateAndSignsWithTheYubiKey(t *testing.T) {
 	if running.err.String() != "" {
 		t.Errorf("the agent said %q", running.err.String())
 	}
-	for _, want := range []string{"Store: " + store + "\n", "Key: " + requestName9A + " ecdsa-sha2-nistp384 SHA256:", "Certificate: " + requestName9A + ": alice@example.com, serial 9, until ", "Z\nSocket: "} {
+	for _, want := range []string{"Store: " + store + "\n", "Key: " + requestName9A + " ecdsa-sha2-nistp384 SHA256:", "Certificate: " + requestName9A + ": alice@example.com, serial 9, expiration ", "Z\nSocket: "} {
 		if !strings.Contains(running.out.String(), want) {
 			t.Errorf("the output lacks %q: %s", want, running.out.String())
 		}

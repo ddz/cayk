@@ -349,11 +349,11 @@ that is offered, and the socket it answers on.
 ```
 Store: /home/alice/.local/share/cayk/user
 Key: yubikey-12345678-9A ecdsa-sha2-nistp384 SHA256:...
-Certificate: yubikey-12345678-9A: alice@example.com, serial 9, until 2027-06-01T00:00:00Z
+Certificate: yubikey-12345678-9A: alice@example.com, serial 9, expiration 2027-06-01T00:00:00Z
 Socket: /run/user/1000/cayk/user-agent.sock
 ```
 
-A certificate with no end has no `until`. While the agent runs it
+A certificate with no end has `expiration never`. While the agent runs it
 prints what goes wrong and nothing else: not that it opens a YubiKey,
 signs with it or lets go of it. `cayk host agent` prints the same
 lines for a host's key when it starts.
