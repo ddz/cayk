@@ -6,8 +6,6 @@ import (
 	"os"
 	"os/exec"
 	"strings"
-	"sync/atomic"
-	"syscall"
 )
 
 // An agent is not the program whose terminal its user is at, and may
@@ -18,10 +16,11 @@ import (
 // The program is run with one argument, what to ask. It prints the
 // answer, which ends at the end of the first line, and exits with
 // status 0. Any other status is no answer. $SSH_ASKPASS_PROMPT tells it
-// what kind of question it is: not set, for one with an answer to
-// enter, or "confirm", for a yes or a no, which the program gives by
-// its status. OpenSSH has a third, "none", for a notice with nothing to
-// answer, which nothing here shows: Notify says why.
+// what kind of question it is, and it is not set for one with an answer
+// to enter, which is the only kind asked here. OpenSSH has two more:
+// "confirm", for a yes or a no, and "none", for a notice with nothing
+// to answer, as that a key waits for a touch. A YubiKey says that
+// itself, by blinking.
 //
 // $SSH_ASKPASS_REQUIRE says when the program is used. "never" is not at
 // all: the agent asks on its own terminal. "force" is always, with the
@@ -63,18 +62,15 @@ func hasDisplay() bool {
 	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
 }
 
-// command is the program, run to ask or to say one thing. kind is what
-// $SSH_ASKPASS_PROMPT is for it, and "" is not set: one that this
-// program was started with is another question's.
-func command(program, message, kind string) *exec.Cmd {
+// command is the program, run to ask one thing. $SSH_ASKPASS_PROMPT
+// is not set for it: one that this program was started with is another
+// question's.
+func command(program, message string) *exec.Cmd {
 	command := exec.Command(program, message)
 	for _, variable := range os.Environ() {
 		if !strings.HasPrefix(variable, promptVariable+"=") {
 			command.Env = append(command.Env, variable)
 		}
-	}
-	if kind != "" {
-		command.Env = append(command.Env, promptVariable+"="+kind)
 	}
 	// What the program has to say for itself is said with what the
 	// agent says.
@@ -100,7 +96,7 @@ func AskPINUnattended(serial uint32) (string, error) {
 		}
 		program = defaultAskpass
 	}
-	answer, err := command(program, fmt.Sprintf("PIN for YubiKey %d: ", serial), "").Output()
+	answer, err := command(program, fmt.Sprintf("PIN for YubiKey %d: ", serial)).Output()
 	if err != nil {
 		var status *exec.ExitError
 		if errors.As(err, &status) {
@@ -116,43 +112,4 @@ func AskPINUnattended(serial uint32) (string, error) {
 		return "", errors.New("no PIN was entered")
 	}
 	return pin, nil
-}
-
-// Notify has the program say that a YubiKey waits, for a touch most
-// often, and returns what takes that down. It is asked as a question
-// with a yes and a no, since that is the kind a program gives a button
-// to refuse with: refused is called if the program ends with any status
-// but 0 before it is taken down, as it does for a no, and for a window
-// that is closed. A yes takes the window down and changes nothing. With
-// no program, nothing is shown, and there is nothing to take down: what
-// the agent prints says as much on its terminal.
-//
-// A program that can't show its window ends as one that was answered
-// no does, and is taken for that.
-func Notify(message string, refused func()) (stop func()) {
-	program := askpass()
-	if program == "" {
-		return func() {}
-	}
-	notice := command(program, message, "confirm")
-	if err := notice.Start(); err != nil {
-		return func() {}
-	}
-	var stopped atomic.Bool
-	ended := make(chan struct{})
-	go func() {
-		defer close(ended)
-		err := notice.Wait()
-		var status *exec.ExitError
-		if errors.As(err, &status) && !stopped.Load() && refused != nil {
-			refused()
-		}
-	}()
-	return func() {
-		// The program has gone already if whoever read it
-		// answered.
-		stopped.Store(true)
-		notice.Process.Signal(syscall.SIGTERM)
-		<-ended
-	}
 }

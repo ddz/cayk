@@ -386,38 +386,19 @@ agent's own environment say how, as they do for OpenSSH:
 | --- | --- |
 | `SSH_ASKPASS` | The program that asks. It is run with one argument, what to ask, prints the answer as a line, and exits with status 0. Any other status is no answer, as when it is dismissed |
 | `SSH_ASKPASS_REQUIRE` | When the program is used. `never`: not at all, and the agent asks on its terminal. `force`: always, and `ssh-askpass` from `PATH` when `SSH_ASKPASS` names none. Otherwise: when `SSH_ASKPASS` names one |
-| `SSH_ASKPASS_PROMPT` | What the agent sets for the program, to say what kind of question it is: not set for the PIN, and `confirm` for a yes or a no, which the program answers by its status, 0 for a yes |
+| `SSH_ASKPASS_PROMPT` | What kind of question the program is asked. The agent has it not set, for a question with an answer to enter, whatever it was started with |
 
 When the slot wants the PIN, the program asks for it, with `PIN for
 YubiKey <serial>:`. With no program, the agent asks on the terminal
 it was started on, and with no terminal either, the signature is
 refused and the agent says why.
 
-When the slot wants a touch, the YubiKey blinks. The agent says so
-where it was started, and has the program ask, `Sign with YubiKey
-<serial>? Touch it to sign, or refuse here.` The question is there to
-be seen, and to refuse at:
-
-- A touch signs, and the agent takes the question down, by stopping
-  the program.
-- A no, which is any status but 0, refuses the signature. `ssh` is
-  told so at once.
-- A yes takes the question down and changes nothing. The YubiKey
-  waits for its touch all the same.
-
-The question comes after the PIN, when both are asked for. A program
-that does not know `SSH_ASKPASS_PROMPT` asks it as it asks for a PIN,
-and what is entered goes nowhere.
-
-Nothing tells a YubiKey that waits for a touch to stop waiting. One
-whose signature was refused blinks on until it gives up, which a
-YubiKey 5 does after about 15 seconds, and the agent signs nothing
-with it until then: the next signature waits that long. A touch in
-that time makes a signature that nobody is given.
-
-A program that can't show its window ends as one that was answered no
-does, so with such a program every signature that wants a touch is
-refused.
+When the slot wants a touch, the YubiKey blinks, and that is all
+that says so where the user is. The agent says so too where it was
+started, and runs no program for it: there is nothing to enter. A
+YubiKey 5 that is not touched gives up after about 15 seconds, and
+the signature is refused. Nothing ends its wait sooner, and another
+signature with it waits until then.
 
 The variables are the agent's and not `ssh`'s: what the terminal that
 runs `ssh` has set makes no difference. An agent that launchd or
@@ -433,9 +414,8 @@ program to ask with.
 
 For GNOME, the flake has a program to name, `gnome-ssh-askpass4`,
 which is OpenSSH's own, from the `contrib` folder of its source. It
-asks through the prompt that GNOME Shell shows itself, and knows
-`SSH_ASKPASS_PROMPT`. Its buttons for a yes and a no are Continue and
-Cancel. On NixOS, with the flake as `cayk`:
+asks through the prompt that GNOME Shell shows itself. On NixOS, with
+the flake as `cayk`:
 
 ```nix
 programs.ssh.askPassword =

@@ -62,13 +62,6 @@ func defaultSocket(store string) string {
 type held struct {
 	card   card
 	signer ssh.Signer
-	// touch is whether the slot's policy has a use of the key wait
-	// for a touch, and asksOnce and asksAlways whether it asks for the PIN
-	// once, or every time.
-	touch, asksOnce, asksAlways bool
-	// used is whether the key has signed, or tried to, since the
-	// YubiKey was opened.
-	used bool
 	// release lets go of the YubiKey once it has gone unused.
 	release *time.Timer
 }
@@ -86,21 +79,7 @@ type userAgent struct {
 	// passed are the YubiKeys that were found to have no key to
 	// offer, which is said once for each.
 	passed map[uint32]bool
-	// endNotice takes down the notice that a YubiKey waits for a
-	// touch, while one is shown, and refused is told when whoever
-	// read the notice refused the signature there. Both are the
-	// signature's that holds mutex, and noticing guards them, since
-	// a refusal comes from neither that signature nor the YubiKey.
-	noticing  sync.Mutex
-	endNotice func()
-	refused   chan struct{}
-	// asked is whether that signature has asked for the PIN.
-	asked bool
 }
-
-// noticeAfter is how long a YubiKey that was expected to ask for its
-// PIN is given to do so, before the notice is shown without it.
-const noticeAfter = 500 * time.Millisecond
 
 var errOnlySigns = errors.New("this agent only signs with the keys cayk user keeps")
 
@@ -258,85 +237,17 @@ func (keys *userAgent) Extension(string, []byte) ([]byte, error) {
 // key a certificate is for.
 func (keys *userAgent) sign(serial uint32, key ssh.PublicKey, data []byte) (*ssh.Signature, error) {
 	keys.mutex.Lock()
-	// A signature that is refused leaves the YubiKey waiting, and
-	// the mutex is held until it waits no more.
-	waiting := false
-	defer func() {
-		if !waiting {
-			keys.mutex.Unlock()
-		}
-	}()
+	defer keys.mutex.Unlock()
 	yubiKey, err := keys.open(serial, key)
 	if err != nil {
 		return nil, err
 	}
-	refused := make(chan struct{}, 1)
-	keys.noticing.Lock()
-	keys.refused, keys.asked = refused, false
-	keys.noticing.Unlock()
+	// The YubiKey's blinking is what says that it waits for a
+	// touch. Nothing else does, where whoever signs in is: a
+	// window that asks for nothing to be entered was more in the
+	// way than of use.
 	fmt.Fprintf(keys.program.err, "Signing with YubiKey %d: touch it if it blinks.\n", serial)
-	// A YubiKey that is about to ask for its PIN is touched after
-	// that, and the notice waits until then, so that two things are
-	// not asked at once.
-	asksFirst := yubiKey.asksAlways || (yubiKey.asksOnce && !yubiKey.used)
-	var late *time.Timer
-	switch {
-	case !yubiKey.touch:
-	case !asksFirst:
-		keys.notice(serial)
-	default:
-		// That is a guess, since the YubiKey asks while it
-		// signs. One that was let go of and opened again may
-		// have its PIN still, and ask for none.
-		late = time.AfterFunc(noticeAfter, func() {
-			keys.noticing.Lock()
-			defer keys.noticing.Unlock()
-			if keys.refused == refused && !keys.asked && keys.endNotice == nil {
-				keys.show(serial)
-			}
-		})
-	}
-	// over is the end of the signature for the notice: none is
-	// shown after it.
-	over := func() {
-		if late != nil {
-			late.Stop()
-		}
-		keys.noticing.Lock()
-		keys.refused = nil
-		keys.noticing.Unlock()
-		keys.noticeDone()
-	}
-	yubiKey.used = true
-	// The YubiKey signs while the notice is watched, since nothing
-	// tells a YubiKey that waits for a touch to stop waiting.
-	type signed struct {
-		signature *ssh.Signature
-		err       error
-	}
-	done := make(chan signed, 1)
-	go func() {
-		signature, err := yubiKey.signer.Sign(rand.Reader, data)
-		done <- signed{signature, err}
-	}()
-	var signature *ssh.Signature
-	select {
-	case result := <-done:
-		signature, err = result.signature, result.err
-	case <-refused:
-		over()
-		fmt.Fprintf(keys.program.err, "The signature with YubiKey %d was refused where it was asked for. The YubiKey waits all the same, and is of no use until it stops blinking, in about 15 seconds.\n", serial)
-		waiting = true
-		go func() {
-			// A touch now signs, and nobody is given the
-			// signature.
-			<-done
-			keys.release(serial, yubiKey)
-			keys.mutex.Unlock()
-		}()
-		return nil, fmt.Errorf("the signature with YubiKey %d was refused where it was asked for", serial)
-	}
-	over()
+	signature, err := yubiKey.signer.Sign(rand.Reader, data)
 	if err != nil {
 		// A YubiKey that was taken out, or that refused, is
 		// opened anew the next time.
@@ -356,42 +267,6 @@ func (keys *userAgent) sign(serial uint32, key ssh.PublicKey, data []byte) (*ssh
 		keys.release(serial, yubiKey)
 	})
 	return signature, nil
-}
-
-// notice tells whoever uses the agent, wherever they are, that a
-// YubiKey waits for a touch, and lets them refuse the signature there.
-// It is a question for that reason, to which a yes changes nothing:
-// the YubiKey waits for its touch all the same.
-func (keys *userAgent) notice(serial uint32) {
-	keys.noticeDone()
-	keys.noticing.Lock()
-	defer keys.noticing.Unlock()
-	keys.show(serial)
-}
-
-// show shows the notice for the signature that is being made, if one
-// is. The caller holds noticing.
-func (keys *userAgent) show(serial uint32) {
-	refused := keys.refused
-	if refused == nil {
-		return
-	}
-	keys.endNotice = keys.program.notify(fmt.Sprintf("Sign with YubiKey %d? Touch it to sign, or refuse here.", serial), func() {
-		select {
-		case refused <- struct{}{}:
-		default:
-		}
-	})
-}
-
-func (keys *userAgent) noticeDone() {
-	keys.noticing.Lock()
-	end := keys.endNotice
-	keys.endNotice = nil
-	keys.noticing.Unlock()
-	if end != nil {
-		end()
-	}
 }
 
 // open is the YubiKey with the given serial number, held already or
@@ -423,21 +298,7 @@ func (keys *userAgent) signer(card card, serial uint32, key ssh.PublicKey) (*hel
 	if err != nil {
 		return nil, err
 	}
-	touch := attested.TouchPolicy != 1
-	// The YubiKey asks for its PIN when the key is used, which is
-	// while it signs, with the mutex held.
-	ask := func(serial uint32) (string, error) {
-		keys.noticing.Lock()
-		keys.asked = true
-		keys.noticing.Unlock()
-		keys.noticeDone()
-		pin, err := keys.program.agentPIN(serial)
-		if err == nil && touch {
-			keys.notice(serial)
-		}
-		return pin, err
-	}
-	private, err := privateKey(card, serial, attested, ask)
+	private, err := privateKey(card, serial, attested, keys.program.agentPIN)
 	if err != nil {
 		return nil, err
 	}
@@ -452,7 +313,7 @@ func (keys *userAgent) signer(card card, serial uint32, key ssh.PublicKey) (*hel
 	if !bytes.Equal(signer.PublicKey().Marshal(), key.Marshal()) {
 		return nil, fmt.Errorf("the key now in slot %s of YubiKey %d is another than the one kept for it, which cayk user public-key keeps anew, and a new request asks a certificate for", keySlotName, serial)
 	}
-	return &held{card: card, signer: signer, touch: touch, asksOnce: attested.PINPolicy == 2, asksAlways: attested.PINPolicy > 2}, nil
+	return &held{card: card, signer: signer}, nil
 }
 
 // release lets go of a YubiKey, if it is still the one held. The caller

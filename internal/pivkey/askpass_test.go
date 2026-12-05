@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // program writes a shell script for $SSH_ASKPASS to name, which
@@ -101,75 +100,9 @@ func TestAskpassIsNotUsedWhenItIsNeverTo(t *testing.T) {
 	if _, err := os.Stat(record); err == nil {
 		t.Error("the program was run")
 	}
-	if stop := Notify("a notice", nil); stop == nil {
-		t.Error("there is nothing to call")
-	} else {
-		stop()
-	}
-	if _, err := os.Stat(record); err == nil {
-		t.Error("the program was run for a notice")
-	}
-
 	// With no program named either, and no display for one.
 	environment(t, "", "")
 	if _, err := AskPINUnattended(1); err == nil || !strings.Contains(err.Error(), "$SSH_ASKPASS names no program") {
 		t.Errorf("it said %v", err)
 	}
-}
-
-func TestANoticeIsShownUntilItIsTakenDown(t *testing.T) {
-	path, record := program(t, "exec sleep 60")
-	environment(t, path, "")
-	started := time.Now()
-	stop := Notify("Touch YubiKey 1", func() { t.Error("a notice that was taken down was taken as refused") })
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		asked, _ := os.ReadFile(record)
-		if string(asked) == "Touch YubiKey 1|confirm" {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("the program was told %q", asked)
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	stop()
-	if time.Since(started) > 30*time.Second {
-		t.Error("the notice was not taken down until it ended by itself")
-	}
-
-	// One that was dismissed already, and a program that is not there.
-	gone, _ := program(t, "exit 0")
-	environment(t, gone, "")
-	Notify("a notice", nil)()
-	environment(t, filepath.Join(t.TempDir(), "none"), "")
-	Notify("a notice", nil)()
-}
-
-func TestANoticeIsWhereASignatureIsRefused(t *testing.T) {
-	// A no is any status but 0.
-	no, _ := program(t, "exit 1")
-	environment(t, no, "")
-	refused := make(chan bool, 1)
-	stop := Notify("Touch YubiKey 1", func() { refused <- true })
-	select {
-	case <-refused:
-	case <-time.After(5 * time.Second):
-		t.Error("a no was not taken as a refusal")
-	}
-	stop()
-
-	// A yes takes the notice down and refuses nothing.
-	yes, record := program(t, "exit 0")
-	environment(t, yes, "")
-	stop = Notify("Touch YubiKey 1", func() { t.Error("a yes was taken as a refusal") })
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if _, err := os.Stat(record); err == nil || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	time.Sleep(100 * time.Millisecond)
-	stop()
 }
