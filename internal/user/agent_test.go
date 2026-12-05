@@ -206,6 +206,43 @@ func TestTheAgentOffersACertificateAndSignsWithTheYubiKey(t *testing.T) {
 	}
 }
 
+func TestTheAgentOffersAKeyBeforeItHasACertificate(t *testing.T) {
+	store := t.TempDir()
+	card := keepKeyAlone(t, store, requestName9A)
+	running := startAgent(t, card, rightPIN, store)
+
+	offered, err := running.List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(offered) != 1 || offered[0].Format != ssh.KeyAlgoECDSA256 || card.opens != 0 {
+		t.Fatalf("it offers %v, and opened the YubiKey %d times", offered, card.opens)
+	}
+	plain := identity(t, offered[0])
+	data := []byte("what ssh would have signed")
+	signature, err := running.Sign(plain, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := plain.Verify(data, signature); err != nil {
+		t.Errorf("the signature does not verify: %v", err)
+	}
+	if !strings.Contains(running.out.String(), "key alone, with no certificate yet") {
+		t.Errorf("the output does not say there is no certificate: %s", running.out.String())
+	}
+
+	// A certificate that is imported while the agent runs is offered
+	// from then on, and one for another key is not.
+	keepFor(t, store, requestName9A, time.Now().Add(time.Hour), card)
+	if offered, err := running.List(); err != nil || len(offered) != 2 || offered[0].Format != ssh.CertAlgoECDSA256v01 {
+		t.Errorf("with a certificate it offers %v: %v", offered, err)
+	}
+	keepKeyAlone(t, store, requestName9A)
+	if offered, err := running.List(); err != nil || len(offered) != 1 || offered[0].Format != ssh.KeyAlgoECDSA256 {
+		t.Errorf("with a certificate for another key it offers %v: %v", offered, err)
+	}
+}
+
 func TestTheAgentSaysWhenAYubiKeyWaitsForATouch(t *testing.T) {
 	store := t.TempDir()
 	card := newCard(t, elliptic.P256())
@@ -314,7 +351,7 @@ func TestWhatTheAgentDoesNotSign(t *testing.T) {
 
 		_, err := running.Sign(identity(t, offered[0]), []byte("data"))
 
-		if err == nil || !strings.Contains(running.err.String(), "another than the one its certificate is for") {
+		if err == nil || !strings.Contains(running.err.String(), "another than the one kept for it") {
 			t.Errorf("it signed, or did not say why not: %v: %s", err, running.err.String())
 		}
 		if !other.closed || other.prompts != 0 {

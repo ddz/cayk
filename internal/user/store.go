@@ -9,8 +9,9 @@ import (
 )
 
 // cayk user keeps two files for a YubiKey's key, in one folder that is
-// its user's alone: the public key and the certificate the authority
-// signed for it, each a line as ssh-keygen writes one. Neither is
+// its user's alone: the public key, from when the key is first asked
+// of the YubiKey, and the certificate the authority signed for it, once
+// one is imported. Each is a line as ssh-keygen writes one. Neither is
 // secret, and neither is of use without the YubiKey.
 
 // storeVariable names another folder for the store, which --store does
@@ -43,7 +44,7 @@ type store struct{ folder string }
 // storeFlag gives a command the option that says where the store is.
 func storeFlag(flags *flag.FlagSet) *store {
 	store := &store{}
-	flags.StringVar(&store.folder, "store", defaultStore(), "the `folder` cayk user keeps a key's certificate in, which $"+storeVariable+" names too (default: $XDG_DATA_HOME/cayk/user, or ~/.local/share/cayk/user)")
+	flags.StringVar(&store.folder, "store", defaultStore(), "the `folder` cayk user keeps a key's public key and certificate in, which $"+storeVariable+" names too (default: $XDG_DATA_HOME/cayk/user, or ~/.local/share/cayk/user)")
 	return store
 }
 
@@ -57,17 +58,22 @@ func (store *store) certificateFile(name string) string {
 	return filepath.Join(store.folder, name+"-cert.pub")
 }
 
-// save keeps a key's public key and certificate, in place of any that
-// were there. The folder is made if it is not there, for its user
-// alone.
-func (store *store) save(name string, publicKey, certificate []byte) error {
+// saveKey keeps a key's public key, in place of any that was there.
+// The folder is made if it is not there, for its user alone.
+func (store *store) saveKey(name string, publicKey []byte) error {
 	if store.folder == "" {
 		return errors.New("there is no home folder to keep it in, so --store or $" + storeVariable + " must name a folder")
 	}
 	if err := os.MkdirAll(store.folder, 0o700); err != nil {
 		return err
 	}
-	if err := replaceFile(store.publicKeyFile(name), publicKey, 0o644); err != nil {
+	return replaceFile(store.publicKeyFile(name), publicKey, 0o644)
+}
+
+// save keeps a key's public key and certificate, in place of any that
+// were there.
+func (store *store) save(name string, publicKey, certificate []byte) error {
+	if err := store.saveKey(name, publicKey); err != nil {
 		return err
 	}
 	return replaceFile(store.certificateFile(name), certificate, 0o644)

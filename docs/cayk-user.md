@@ -79,16 +79,39 @@ cayk user request
 
 It saves `yubikey-<serial>-9A.zip` in the current folder, and prints
 the key's fingerprint and the slot's PIN and touch policies. It asks
-for no PIN and no touch.
+for no PIN and no touch. It keeps the public key in the store too, as
+`public-key` does.
 
 | Option | Meaning |
 | --- | --- |
 | `--device` | The serial number of the YubiKey, when several are connected |
 | `--comment` | The comment after the public key, which the certificate's file ends with too. Unless given, `Authentication 9A (YubiKey <serial>)`, as the Cayk app writes |
 | `--output` | The file to save the request as |
+| `--store` | The folder to keep the public key in |
 
-`cayk user public-key` prints the same public key line and saves
-nothing.
+## The key before it has a certificate
+
+The key is of use before an authority has signed anything, as any SSH
+key is: on a host whose `authorized_keys` has its public key.
+
+```bash
+cayk user public-key
+```
+
+It prints the public key, one line as `ssh-keygen` writes it, and
+keeps that line in the store as `yubikey-<serial>-9A.pub`. It asks for
+no PIN and no touch, and takes `--device`, `--comment` and `--store` as
+`request` does. `request` keeps the same file.
+
+From then on `cayk user agent` offers the key and signs with it, and
+`cayk user config` prints the configuration that has `ssh` use it.
+Once `import` keeps a certificate for the key, both go on with the
+certificate as well, and nothing else changes.
+
+The file is what the agent goes by, so that it opens no YubiKey to say
+what it offers. A YubiKey that has made a new key since is told to
+`cayk user` by `public-key` or `request`, which keep the new one. A
+certificate for the old key is then offered no longer.
 
 ## The files
 
@@ -174,9 +197,9 @@ did not sign.
 | `--store` | The folder to keep the certificate in |
 
 What it keeps is two files, each a line as `ssh-keygen` writes one:
-`yubikey-<serial>-9A.pub` and `yubikey-<serial>-9A-cert.pub`. Neither
-is secret. They are in `cayk user`'s store, a folder that is made for
-its user alone:
+`yubikey-<serial>-9A.pub`, which `public-key` and `request` keep too,
+and `yubikey-<serial>-9A-cert.pub`. Neither is secret. They are in
+`cayk user`'s store, a folder that is made for its user alone:
 
 1. The folder `--store` names.
 2. Or the one the environment variable `CAYK_USER_STORE` names.
@@ -187,7 +210,7 @@ its user alone:
 `import` prints the line for `ssh`'s configuration that has it offer
 the certificate with the YubiKey's key, however `ssh` reaches that key,
 through an agent or a PKCS#11 module. `config` prints that line for
-every certificate kept.
+every certificate kept, with the rest of what `ssh` needs.
 
 A certificate is renewed by a new request.
 
@@ -221,19 +244,24 @@ prints nothing. `--store` names another folder, as for `import`.
 
 ## Configuring ssh
 
-`cayk user config` prints the same certificates as a file of `ssh`'s
-configuration. It needs no YubiKey either:
+`cayk user config` prints what is in the store as a file of `ssh`'s
+configuration: the agent, and each key with its certificate. It needs
+no YubiKey either:
 
 ```bash
 cayk user config
 ```
 
 ```
-# The certificates cayk user import keeps in /home/alice/.local/share/cayk/user,
+# The keys and certificates cayk user keeps in /home/alice/.local/share/cayk/user,
 # as cayk user config wrote them, for ssh's configuration to include.
+
+# cayk user agent, which signs with the keys on their YubiKeys
+IdentityAgent /run/user/1000/cayk/user-agent.sock
 
 # yubikey-12345678-9A
 #   Public key: ecdsa-sha2-nistp384 SHA256:l+89x7wj/XG4IjczbvYcLzxDd/q/QjDHmoBR+3i7O2s
+IdentityFile /home/alice/.local/share/cayk/user/yubikey-12345678-9A.pub
 #   Authority: ecdsa-sha2-nistp384 SHA256:4d1s0GvQnxJw+i5jqLsT2Up4C2xW9gx2z/pWTQAY6jc
 #   Identity: alice@example.com, serial 3
 #   Principals: alice
@@ -241,9 +269,29 @@ cayk user config
 CertificateFile /home/alice/.local/share/cayk/user/yubikey-12345678-9A-cert.pub
 ```
 
-Each certificate has one `CertificateFile` line, in the order of the
-files' names, and everything else is a comment. So the output can be
-saved as a file that `~/.ssh/config` includes:
+A key with no certificate yet has its `IdentityFile` line and no more:
+
+```
+# yubikey-12345678-9A
+#   Public key: ecdsa-sha2-nistp384 SHA256:l+89x7wj/XG4IjczbvYcLzxDd/q/QjDHmoBR+3i7O2s
+IdentityFile /home/alice/.local/share/cayk/user/yubikey-12345678-9A.pub
+#   Certificate: none yet, so the key is offered alone: cayk user request asks for one
+```
+
+There are three kinds of line, and everything else is a comment:
+
+- **`IdentityAgent`**, once, names the socket of `cayk user agent`,
+  which is where `ssh` then looks for keys, and not in the agent that
+  `SSH_AUTH_SOCK` names. `--socket` names another, as for `agent`.
+- **`IdentityFile`**, for each key in the order of the files' names,
+  names its public key's file. `ssh` reads a public key there and has
+  the agent sign with it.
+- **`CertificateFile`**, for each key that has a certificate, names
+  that.
+
+The lines apply wherever `ssh`'s configuration includes them: to every
+host at the top of `~/.ssh/config`, or to the hosts of a `Host` block.
+The output can be saved as a file to include:
 
 ```bash
 cayk user config > ~/.ssh/cayk.conf
@@ -254,15 +302,18 @@ Include ~/.ssh/cayk.conf
 ```
 
 `ssh` reads that file when it starts, so it is written again after an
-`import`. Three things are as they are for that file's sake:
+`import`, and after a `public-key` or `request` that keeps a new key.
+Four things are as they are for that file's sake:
 
 - **An expired certificate's line is a comment**, which says when it
-  expired. A host refuses the certificate, so `ssh` is not told of it.
+  expired. A host refuses the certificate, so `ssh` is not told of it,
+  and is left with the key.
+- **A certificate for another key than the one kept is a comment** too.
 - **A path with a space in it is in quotes**, as `ssh` takes one
   argument.
-- **A file that is not a certificate is left out**, with its line as a
-  comment. The rest is printed all the same, and `config` then ends
-  with an error that names the file.
+- **A file that can't be read as what it is named for is left out.**
+  The rest is printed all the same, and `config` then ends with an
+  error that names the file.
 
 With nothing kept, the output is comments alone. `--store` names
 another folder, as for `import`.
@@ -273,9 +324,8 @@ signature:
 
 ## The agent
 
-`cayk user agent` is an SSH agent for the keys `cayk user` has
-certificates for. With it `ssh` needs no PKCS#11 module, and no file
-of certificates in its configuration:
+`cayk user agent` is an SSH agent for the keys `cayk user` keeps, with
+a certificate or without. With it `ssh` needs no PKCS#11 module:
 
 ```bash
 cayk user agent
@@ -291,20 +341,20 @@ IdentityAgent ~/.local/share/cayk/user/agent.sock
 `SSH_AUTH_SOCK`, set to that path, does the same for `ssh-add -l` and
 whatever else looks there.
 
-It offers, for each certificate in the store, the certificate and then
-its key. A certificate that has expired is not offered, and its key
-is, alone. It reads the store each time it is asked, so a certificate
-that `import` keeps while the agent runs is offered from then on, and
-it opens no YubiKey to say what it offers.
+It offers each key in the store, after its certificate when it has
+one. A key with no certificate yet is offered alone, and so is one
+whose certificate has expired, or is for another key. It reads the
+store each time it is asked, so a key that `public-key` or `request`
+keeps while the agent runs, and a certificate that `import` keeps, are
+offered from then on, and it opens no YubiKey to say what it offers.
 
-It signs with the key in slot 9A of the YubiKey a certificate is named
-for, which must be connected, and must still hold the key the
-certificate is for. It signs with no other key, and takes none:
-`ssh-add` adds nothing to it.
+It signs with the key in slot 9A of the YubiKey a key's file is named
+for, which must be connected, and must still hold that key. It signs
+with no other key, and takes none: `ssh-add` adds nothing to it.
 
 | Option | Meaning |
 | --- | --- |
-| `--store` | The folder the certificates are in, as for `import` |
+| `--store` | The folder the keys and certificates are in, as for `import` |
 | `--socket` | The path of the agent's socket. Unless given, `$XDG_RUNTIME_DIR/cayk/user-agent.sock`, or `agent.sock` in the store where that variable is not set, as on a Mac |
 | `--hold` | How long the agent keeps a YubiKey it signed with, as in `5m` or `30s`. Unless given, 5 minutes. `0` lets go after every signature |
 

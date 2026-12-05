@@ -172,6 +172,16 @@ Things to know:
   `ssh`'s configuration**: what a certificate says is in comments, and
   what went wrong goes to standard error. Its output is redirected to
   a file that `ssh` reads.
+- **`cayk user agent` goes by the public key files in the store** for
+  what it offers, with a certificate or without, since listing must
+  open no YubiKey. So `public-key` and `request` keep that file, which
+  only `import` did at first.
+- **Go's SSH agent server gives `Sign` the key as the bytes the client
+  sent**, an `*agent.Key` and not a parsed key or certificate. The
+  agent parses it to find a certificate's key.
+- **`cayk user config` prints `IdentityAgent`**, which has `ssh` look
+  in `cayk user agent` and not in the agent `SSH_AUTH_SOCK` names, for
+  the hosts the file is included for.
 - **`cayk user list` prints paths and nothing else**, since its
   output is another command's arguments, as in `ssh-add -s pkcs11.so
   $(cayk user list)`. It was first what `config` is now.
@@ -265,6 +275,14 @@ Yubico is made up:
   refused: a key it does not offer, a YubiKey with another key, a
   wrong PIN, and a YubiKey that is not connected.
 
+- A key with no certificate, added on 2026-12-05: `public-key` and
+  `request` keeping the public key, and `public-key` printing it when
+  it can't be kept, the agent offering that key alone and signing with
+  it, then with a certificate kept while it runs, and alone again when
+  the certificate is for another key, and `config` printing the
+  agent, each key and its certificate, the socket `--socket` names,
+  and a certificate for another key as a comment.
+
 - Askpass, added on 2026-12-05, with shell scripts as the program:
   the PIN as the first line of what it prints, `SSH_ASKPASS_PROMPT`
   not set for the PIN, though the test has it set, and `none` for a
@@ -329,6 +347,26 @@ script was run for the PIN, and then for the notice of a touch once
 the PIN was entered. For the second it was run for the notice alone.
 Each notice left the screen by itself once the YubiKey was touched,
 and no `osascript` was left running afterwards.
+
+**`IdentityFile` naming a public key's file, with OpenSSH, by hand**
+on a Mac on 2026-12-05, with no YubiKey: a key in OpenSSH's own
+`ssh-agent` whose private key's file was removed, and a configuration
+of the two lines `cayk user config` prints for a key with no
+certificate, `IdentityAgent` and `IdentityFile`, the second for a
+path with a space in it. The Mac's `ssh`, OpenSSH 10.6p1, with
+`IdentitiesOnly`, signed in to an sshd 10.6p1 whose `authorized_keys`
+had the key, and said nothing against the file.
+
+**A key with no certificate, with a real YubiKey and a real sshd**, by
+hand on a Mac on 2026-12-05, with the same YubiKey and a store that
+was new. `public-key` kept the key, asking for nothing. `config`
+printed `IdentityAgent` and `IdentityFile` lines for it and said it
+has no certificate. `agent`, with the askpass script as before, listed
+the key alone, as `ssh-add -l` did through it. The Mac's `ssh`, with
+what `config` printed as its whole configuration and
+`IdentitiesOnly`, signed in twice to an sshd 10.6p1 whose
+`authorized_keys` had the key: sshd accepted the plain key each time,
+and the PIN was asked for before the first alone.
 
 **Two real user's requests**, saved on 2026-11-23 and 2026-11-24 for a
 key in slot 9A of a YubiKey 5C Nano (firmware 5.7.1, ECDSA P-384), with

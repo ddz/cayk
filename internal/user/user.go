@@ -2,14 +2,15 @@
 // authority for a user's SSH certificate for the key in PIV slot 9A of
 // a YubiKey.
 //
-// public-key prints the key. request has the YubiKey attest it, which
-// shows that the key was generated on the YubiKey and can't leave it,
-// and saves that as a certificate request. import takes the certificate
-// the authority wrapped, which only that YubiKey can open, has the
-// YubiKey open it, and keeps the certificate for ssh. list prints the
-// files of what is kept, and config prints them as a file of ssh's
-// configuration. agent is an SSH agent that offers what is kept, and
-// signs with the YubiKey.
+// public-key prints the key, and keeps its public key. request has the
+// YubiKey attest it, which shows that the key was generated on the
+// YubiKey and can't leave it, and saves that as a certificate request.
+// import takes the certificate the authority wrapped, which only that
+// YubiKey can open, has the YubiKey open it, and keeps the certificate
+// for ssh. agent is an SSH agent that offers the keys that are kept,
+// each with its certificate once it has one, and signs with the
+// YubiKey. config prints what is kept as a file of ssh's configuration,
+// and list prints the certificates' files.
 // docs/cayk-user.md describes them all.
 //
 // The key is one the YubiKey generated already: cayk user makes none.
@@ -39,10 +40,10 @@ const usage = `cayk user asks a certificate authority for a user's SSH certifica
 for the key in PIV slot 9A of a YubiKey.
 
   cayk user public-key [options]
-      Print the key's public key.
+      Print the key's public key, and keep it for agent to offer.
   cayk user request [options]
       Save a certificate request for the key, yubikey-<serial>-9A.zip,
-      to take to the authority.
+      to take to the authority, and keep the public key too.
   cayk user import [options] yubikey-<serial>-9A-cert.zip
       Have the YubiKey open the authority's wrapped certificate, and
       keep the certificate for ssh.
@@ -50,31 +51,33 @@ for the key in PIV slot 9A of a YubiKey.
       Print the files of the certificates that are kept, a path to a
       line.
   cayk user config [options]
-      Print the certificates that are kept, as a file of ssh's
-      configuration: a CertificateFile line for each, and what it
-      says in comments.
+      Print what is kept as a file of ssh's configuration: the agent,
+      an IdentityFile line for each key, and a CertificateFile line
+      once it has a certificate, with what it says in comments.
   cayk user agent [options]
-      Offer the certificates that are kept, and sign with their keys
-      on the YubiKey, as an SSH agent.
+      Offer the keys that are kept, each with its certificate once it
+      has one, and sign with them on the YubiKey, as an SSH agent.
 
 The key is one the YubiKey generated, on P-256 or P-384, as "ykman piv
 keys generate" has it do. request asks for no PIN and no touch. import
 asks for what the slot's policies have a use of the key ask for.
 
-What import keeps is in $XDG_DATA_HOME/cayk/user, which is
+What they keep is in $XDG_DATA_HOME/cayk/user, which is
 ~/.local/share/cayk/user unless that is set, or in the folder that
 --store or $CAYK_USER_STORE names.
 
-ssh offers a certificate once its configuration names it, which a file
-that config wrote does, included from ~/.ssh/config:
+A key is of use before it has a certificate, as any SSH key is: agent
+offers it from when public-key or request keeps it, and with its
+certificate from when import keeps that. ssh uses the agent and the
+keys once its configuration names them, which a file that config wrote
+does, included from ~/.ssh/config:
 
   cayk user config > ~/.ssh/cayk.conf
   Include ~/.ssh/cayk.conf
 
-Or an agent holds the certificates with the YubiKey's keys. cayk user
-agent is one, which needs no module and nothing added to it. Another
-is given them by ssh-add, after the PKCS#11 module that reaches the
-keys:
+Another agent can hold the certificates with the YubiKey's keys in
+place of cayk user agent. It is given them by ssh-add, after the
+PKCS#11 module that reaches the keys:
 
   ssh-add -s pkcs11.so $(cayk user list)
 

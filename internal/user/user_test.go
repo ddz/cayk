@@ -13,6 +13,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -129,6 +130,10 @@ type run struct {
 
 func command(t *testing.T, yubiKey *fakeCard, pin string, arguments ...string) *run {
 	t.Helper()
+	// A test that names no store keeps nothing in its user's own.
+	if !slices.Contains(arguments, "--store") {
+		t.Setenv(storeVariable, filepath.Join(t.TempDir(), "store"))
+	}
 	run := &run{}
 	program := program{
 		out: &run.out,
@@ -550,6 +555,21 @@ func keepFor(t *testing.T, store, name string, until time.Time, card *fakeCard) 
 	}
 }
 
+// keepKeyAlone keeps a new key's public key under a name, as cayk user
+// public-key does, and no certificate.
+func keepKeyAlone(t *testing.T, store, name string) *fakeCard {
+	t.Helper()
+	card := newCard(t, elliptic.P256())
+	key, _ := ssh.NewPublicKey(card.yubiKey.Key.Public())
+	if err := os.MkdirAll(store, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(store, name+".pub"), ssh.MarshalAuthorizedKey(key), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return card
+}
+
 // directives are the lines of ssh's configuration that are not
 // comments or empty.
 func directives(output string) []string {
@@ -567,18 +587,25 @@ func TestConfigPrintsTheCertificatesAsSSHConfiguration(t *testing.T) {
 	keep(t, store, "yubikey-22222222-9A", time.Now().Add(time.Hour))
 	keep(t, store, "yubikey-11111111-9A", time.Time{})
 	keep(t, store, "yubikey-33333333-9A", time.Now().Add(-time.Hour))
+	// A key with no certificate yet.
+	keepKeyAlone(t, store, "yubikey-44444444-9A")
 
 	run := command(t, nil, "", "config", "--store", store)
 
 	if run.status != 0 {
 		t.Fatalf("status %d: %s", run.status, run.err.String())
 	}
-	// The ones that are valid, in the order of their names, with a
-	// path that has a space in it in quotes. Everything else is a
-	// comment.
+	// The agent, then each key in the order of their names, with its
+	// certificate when it has one that is valid, and a path that has
+	// a space in it in quotes. Everything else is a comment.
 	want := []string{
+		`IdentityAgent "` + filepath.Join(store, "agent.sock") + `"`,
+		`IdentityFile "` + filepath.Join(store, "yubikey-11111111-9A.pub") + `"`,
 		`CertificateFile "` + filepath.Join(store, "yubikey-11111111-9A-cert.pub") + `"`,
+		`IdentityFile "` + filepath.Join(store, "yubikey-22222222-9A.pub") + `"`,
 		`CertificateFile "` + filepath.Join(store, "yubikey-22222222-9A-cert.pub") + `"`,
+		`IdentityFile "` + filepath.Join(store, "yubikey-33333333-9A.pub") + `"`,
+		`IdentityFile "` + filepath.Join(store, "yubikey-44444444-9A.pub") + `"`,
 	}
 	if got := directives(run.out.String()); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("the directives are %q", got)
@@ -587,6 +614,7 @@ func TestConfigPrintsTheCertificatesAsSSHConfiguration(t *testing.T) {
 		"# yubikey-11111111-9A\n", "#   Identity: alice@example.com, serial 9", "#   Principals: alice, admin",
 		"#   Valid: without end", "#   Valid until ", "#   Expired on ",
 		`# CertificateFile "` + filepath.Join(store, "yubikey-33333333-9A-cert.pub") + `"`,
+		"#   Certificate: none yet, so the key is offered alone",
 	} {
 		if !strings.Contains(run.out.String(), want) {
 			t.Errorf("the output lacks %q: %s", want, run.out.String())
@@ -611,12 +639,78 @@ func TestConfigLeavesOutAFileThatIsNotACertificate(t *testing.T) {
 
 	run := command(t, nil, "", "config", "--store", store)
 
-	if run.status != 1 || !strings.Contains(run.err.String(), "is not a certificate, and is left out") {
+	if run.status != 1 || !strings.Contains(run.err.String(), "can't be read as what it is named for, and is left out") {
 		t.Errorf("status %d: %s", run.status, run.err.String())
 	}
-	if got := directives(run.out.String()); len(got) != 1 || !strings.Contains(got[0], "yubikey-11111111-9A-cert.pub") {
+	if got := directives(run.out.String()); len(got) != 3 || !strings.Contains(got[2], "yubikey-11111111-9A-cert.pub") {
 		t.Errorf("the directives are %q", got)
 	}
+}
+
+func TestConfigNamesTheSocketItIsGiven(t *testing.T) {
+	store := t.TempDir()
+	keepKeyAlone(t, store, "yubikey-11111111-9A")
+
+	run := command(t, nil, "", "config", "--store", store, "--socket", "/run/user/1000/a socket")
+
+	if got := directives(run.out.String()); run.status != 0 || len(got) != 2 || got[0] != `IdentityAgent "/run/user/1000/a socket"` {
+		t.Errorf("status %d, and the directives are %q", run.status, got)
+	}
+}
+
+func TestConfigDoesNotOfferACertificateForAnotherKey(t *testing.T) {
+	store := t.TempDir()
+	keep(t, store, "yubikey-11111111-9A", time.Time{})
+	// The YubiKey has made a new key since, which was kept.
+	keepKeyAlone(t, store, "yubikey-11111111-9A")
+
+	run := command(t, nil, "", "config", "--store", store)
+
+	want := "IdentityFile " + filepath.Join(store, "yubikey-11111111-9A.pub")
+	if got := directives(run.out.String()); run.status != 0 || len(got) != 2 || got[1] != want {
+		t.Errorf("status %d, and the directives are %q", run.status, got)
+	}
+	if !strings.Contains(run.out.String(), "#   Certificate: for another key than this one") {
+		t.Errorf("nothing said whose the certificate is: %s", run.out.String())
+	}
+}
+
+func TestPublicKeyAndRequestKeepTheKeyForTheAgent(t *testing.T) {
+	for _, name := range []string{"public-key", "request"} {
+		t.Run(name, func(t *testing.T) {
+			folder, store := t.TempDir(), filepath.Join(t.TempDir(), "store")
+			card := newCard(t, elliptic.P256())
+			arguments := []string{name, "--store", store, "--comment", "a comment"}
+			if name == "request" {
+				arguments = append(arguments, "--output", filepath.Join(folder, "request.zip"))
+			}
+			if run := command(t, card, "", arguments...); run.status != 0 {
+				t.Fatal(run.err.String())
+			}
+			key, _ := ssh.NewPublicKey(card.yubiKey.Key.Public())
+			kept, err := os.ReadFile(filepath.Join(store, requestName9A+".pub"))
+			if err != nil || string(kept) != string(publicKeyLine(key, "a comment")) {
+				t.Errorf("it kept %q: %v", kept, err)
+			}
+			if info, err := os.Stat(store); err != nil || info.Mode().Perm() != 0o700 {
+				t.Errorf("the store is not its user's alone: %v", err)
+			}
+
+			run := command(t, nil, "", "config", "--store", store)
+			want := []string{"IdentityAgent " + filepath.Join(store, "agent.sock"), "IdentityFile " + filepath.Join(store, requestName9A+".pub")}
+			if got := directives(run.out.String()); run.status != 0 || strings.Join(got, "\n") != strings.Join(want, "\n") {
+				t.Errorf("status %d, and the directives are %q", run.status, got)
+			}
+		})
+	}
+	t.Run("public-key prints the key when it can't be kept", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "a file")
+		os.WriteFile(file, nil, 0o600)
+		run := command(t, newCard(t, elliptic.P256()), "", "public-key", "--store", filepath.Join(file, "store"))
+		if run.status != 1 || !strings.HasPrefix(run.out.String(), "ecdsa-sha2-nistp256 ") || !strings.Contains(run.err.String(), "can't be kept for cayk user agent") {
+			t.Errorf("status %d: %q %s", run.status, run.out.String(), run.err.String())
+		}
+	})
 }
 
 func TestConfigPrintsWhatImportKept(t *testing.T) {
@@ -629,7 +723,7 @@ func TestConfigPrintsWhatImportKept(t *testing.T) {
 	run := command(t, nil, "", "config", "--store", store)
 
 	want := "CertificateFile " + filepath.Join(store, requestName9A+"-cert.pub")
-	if got := directives(run.out.String()); run.status != 0 || len(got) != 1 || got[0] != want {
+	if got := directives(run.out.String()); run.status != 0 || len(got) != 3 || got[2] != want {
 		t.Errorf("status %d, and the directives are %q", run.status, got)
 	}
 }

@@ -5,6 +5,7 @@ import (
 	"crypto"
 	"crypto/rand"
 	"errors"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -20,12 +21,12 @@ import (
 	"github.com/ddz/cayk/internal/sshagent"
 )
 
-// cayk user agent is an SSH agent for the keys cayk user has
-// certificates for. It offers each certificate in the store with its
-// key, and signs with the key on the YubiKey the certificate is for.
+// cayk user agent is an SSH agent for the keys cayk user keeps. It
+// offers each key in the store, with its certificate once it has one,
+// and signs with the key on the YubiKey it is named for.
 //
-// It reads the store whenever it is asked what it holds, so a
-// certificate that is imported while it runs is offered from then on.
+// It reads the store whenever it is asked what it holds, so a key or a
+// certificate that is kept while it runs is offered from then on.
 // It opens a YubiKey only to sign, and lets go of it once it has gone
 // unused for a while, since one program holds a YubiKey at a time.
 
@@ -82,10 +83,10 @@ type userAgent struct {
 	endNotice func()
 }
 
-var errOnlySigns = errors.New("this agent only signs with the keys cayk user has certificates for")
+var errOnlySigns = errors.New("this agent only signs with the keys cayk user keeps")
 
-// serialOf is the serial number of the YubiKey a certificate in the
-// store is for, which its name holds, as in "yubikey-12345678-9A".
+// serialOf is the serial number of the YubiKey a key in the store is
+// on, which its name holds, as in "yubikey-12345678-9A".
 func serialOf(name string) (uint32, bool) {
 	var serial uint32
 	if _, err := fmt.Sscanf(name, "yubikey-%d-"+keySlotName, &serial); err != nil || name != requestName(serial) {
@@ -94,24 +95,34 @@ func serialOf(name string) (uint32, bool) {
 	return serial, true
 }
 
-// usable are the certificates in the store that the agent can sign
-// for: the ones that are certificates, and named for a YubiKey.
-func (keys *userAgent) usable() ([]kept, error) {
-	found, err := keys.store.certificates()
+// usable are the keys in the store that the agent can sign with: the
+// ones whose key can be read, and that are named for a YubiKey.
+func (keys *userAgent) usable() ([]keptKey, error) {
+	found, err := keys.store.keys()
 	if err != nil {
 		return nil, err
 	}
-	var usable []kept
-	for _, kept := range found {
-		if _, named := serialOf(kept.name); named && kept.err == nil {
-			usable = append(usable, kept)
+	var usable []keptKey
+	for _, key := range found {
+		if _, named := serialOf(key.name); named && key.key != nil {
+			usable = append(usable, key)
 		}
 	}
 	return usable, nil
 }
 
-// List offers each certificate that is valid now, and then its key.
-// The key of a certificate that has expired is offered alone.
+// offered is the certificate the agent offers for a key now, or nil: a
+// key has none until one is imported, and one that has expired is not
+// offered.
+func (key keptKey) offered(now time.Time) *ssh.Certificate {
+	if key.certificate == nil || key.certificate.expired(now) {
+		return nil
+	}
+	return key.certificate.certificate
+}
+
+// List offers each key, after its certificate when it has one that is
+// valid now.
 func (keys *userAgent) List() ([]*agent.Key, error) {
 	usable, err := keys.usable()
 	if err != nil {
@@ -119,34 +130,39 @@ func (keys *userAgent) List() ([]*agent.Key, error) {
 	}
 	now := keys.program.now()
 	var identities []*agent.Key
-	for _, kept := range usable {
-		comment := kept.comment
+	for _, key := range usable {
+		comment := key.comment
 		if comment == "" {
-			comment = kept.name
+			comment = key.name
 		}
-		if !kept.expired(now) {
-			identities = append(identities, &agent.Key{Format: kept.certificate.Type(), Blob: kept.certificate.Marshal(), Comment: comment})
+		if certificate := key.offered(now); certificate != nil {
+			identities = append(identities, &agent.Key{Format: certificate.Type(), Blob: certificate.Marshal(), Comment: comment})
 		}
-		key := kept.certificate.Key
-		identities = append(identities, &agent.Key{Format: key.Type(), Blob: key.Marshal(), Comment: comment})
+		identities = append(identities, &agent.Key{Format: key.key.Type(), Blob: key.key.Marshal(), Comment: comment})
 	}
 	return identities, nil
 }
 
-func (keys *userAgent) Sign(key ssh.PublicKey, data []byte) (*ssh.Signature, error) {
+func (keys *userAgent) Sign(wanted ssh.PublicKey, data []byte) (*ssh.Signature, error) {
 	usable, err := keys.usable()
 	if err != nil {
 		return nil, err
 	}
 	// ssh names the certificate when it signs in with one, and the
-	// signature is the key's either way.
-	wanted := key.Marshal()
-	for _, kept := range usable {
-		if !bytes.Equal(wanted, kept.certificate.Marshal()) && !bytes.Equal(wanted, kept.certificate.Key.Marshal()) {
+	// signature is the key's either way. The key comes as the bytes
+	// the client sent.
+	if parsed, err := ssh.ParsePublicKey(wanted.Marshal()); err == nil {
+		wanted = parsed
+	}
+	if certificate, isCertificate := wanted.(*ssh.Certificate); isCertificate {
+		wanted = certificate.Key
+	}
+	for _, key := range usable {
+		if !bytes.Equal(wanted.Marshal(), key.key.Marshal()) {
 			continue
 		}
-		serial, _ := serialOf(kept.name)
-		signature, err := keys.sign(serial, kept.certificate.Key, data)
+		serial, _ := serialOf(key.name)
+		signature, err := keys.sign(serial, key.key, data)
 		if err != nil {
 			fmt.Fprintf(keys.program.err, "cayk user: %v\n", err)
 		}
@@ -279,7 +295,7 @@ func (keys *userAgent) signer(card card, serial uint32, key ssh.PublicKey) (*hel
 		return nil, fmt.Errorf("the key in slot %s of YubiKey %d is of a type SSH has no encoding for: %v", keySlotName, serial, err)
 	}
 	if !bytes.Equal(signer.PublicKey().Marshal(), key.Marshal()) {
-		return nil, fmt.Errorf("the key now in slot %s of YubiKey %d is another than the one its certificate is for, which a new request asks a certificate for", keySlotName, serial)
+		return nil, fmt.Errorf("the key now in slot %s of YubiKey %d is another than the one kept for it, which cayk user public-key keeps anew, and a new request asks a certificate for", keySlotName, serial)
 	}
 	return &held{card: card, signer: signer, touch: touch, asksOnce: attested.PINPolicy == 2, asksAlways: attested.PINPolicy > 2}, nil
 }
@@ -310,7 +326,7 @@ func (keys *userAgent) releaseAll() {
 func (program program) agent(arguments []string) error {
 	flags := program.flags("agent", "[options]")
 	store := storeFlag(flags)
-	socket := flags.String("socket", "", "the `path` of the agent's socket (default: $XDG_RUNTIME_DIR/cayk/user-agent.sock, or agent.sock in the store)")
+	socket := socketFlag(flags)
 	hold := flags.Duration("hold", defaultHold, "the `time` the agent keeps a YubiKey it signed with, as in 5m or 30s, in which no other program can open it and a slot whose PIN policy is once asks for no PIN again; 0 lets go after every signature")
 	if err := cli.Parse(flags, arguments, 0, "no arguments"); err != nil {
 		return err
@@ -318,14 +334,7 @@ func (program program) agent(arguments []string) error {
 	if *hold < 0 {
 		return cli.Usagef("--hold is a time, as in 5m, and not less than 0")
 	}
-	if *socket == "" {
-		if *socket = defaultSocket(store.folder); *socket == "" {
-			return errors.New("there is no home folder for the agent's socket, so --socket must name a path")
-		}
-	}
-	// ssh takes the path as it is written, from wherever it is
-	// started.
-	path, err := filepath.Abs(*socket)
+	path, err := socketPath(*socket, store)
 	if err != nil {
 		return err
 	}
@@ -348,21 +357,44 @@ func (program program) agent(arguments []string) error {
 
 	fmt.Fprintf(program.out, "Agent for the keys and certificates in %s\n", store.folder)
 	if len(usable) == 0 {
-		fmt.Fprintln(program.out, "  None yet: what cayk user import keeps is offered from then on")
+		fmt.Fprintln(program.out, "  None yet: what cayk user public-key, request and import keep is offered from then on")
 	}
 	now := program.now()
-	for _, kept := range usable {
+	for _, key := range usable {
 		what := "certificate and key"
-		if kept.expired(now) {
+		switch {
+		case key.offered(now) != nil:
+		case key.certificate != nil:
 			what = "key alone, since its certificate has expired"
+		case key.other != nil:
+			what = "key alone, since its certificate is for another key"
+		default:
+			what = "key alone, with no certificate yet"
 		}
-		fmt.Fprintf(program.out, "  %s: %s %s, %s\n", kept.name, kept.certificate.Key.Type(), ssh.FingerprintSHA256(kept.certificate.Key), what)
+		fmt.Fprintf(program.out, "  %s: %s %s, %s\n", key.name, key.key.Type(), ssh.FingerprintSHA256(key.key), what)
 	}
 	fmt.Fprintf(program.out, "Answering on %s\n", path)
 	fmt.Fprintln(program.out, "ssh reaches it once its configuration names it, or SSH_AUTH_SOCK does:")
 	fmt.Fprintf(program.out, "  %s\n", configLine("IdentityAgent", path))
 	program.wait()
 	return nil
+}
+
+// socketFlag gives a command the option that says where the agent's
+// socket is.
+func socketFlag(flags *flag.FlagSet) *string {
+	return flags.String("socket", "", "the `path` of the agent's socket (default: $XDG_RUNTIME_DIR/cayk/user-agent.sock, or agent.sock in the store)")
+}
+
+// socketPath is the agent's socket as ssh is to be told of it, which
+// takes the path as it is written, from wherever it is started.
+func socketPath(socket string, store *store) (string, error) {
+	if socket == "" {
+		if socket = defaultSocket(store.folder); socket == "" {
+			return "", errors.New("there is no home folder for the agent's socket, so --socket must name a path")
+		}
+	}
+	return filepath.Abs(socket)
 }
 
 // configLine is a line of ssh's configuration with one argument, a

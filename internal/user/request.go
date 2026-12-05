@@ -52,6 +52,7 @@ const commentHelp = "the `comment` after the public key, which the certificate's
 func (program program) publicKey(arguments []string) error {
 	flags := program.flags("public-key", "[options]")
 	device := deviceFlag(flags)
+	store := storeFlag(flags)
 	given := flags.String("comment", "", commentHelp)
 	if err := cli.Parse(flags, arguments, 0, "no arguments"); err != nil {
 		return err
@@ -69,13 +70,25 @@ func (program program) publicKey(arguments []string) error {
 	if err != nil {
 		return err
 	}
-	program.out.Write(publicKeyLine(key, comment))
+	line := publicKeyLine(key, comment)
+	program.out.Write(line)
+	// The key is printed whether or not it can be kept.
+	return program.keepKey(store, serial, line)
+}
+
+// keepKey keeps the public key of a YubiKey's key in the store, where
+// cayk user agent offers it from, with a certificate or without.
+func (program program) keepKey(store *store, serial uint32, line []byte) error {
+	if err := store.saveKey(requestName(serial), line); err != nil {
+		return fmt.Errorf("the public key can't be kept for cayk user agent to offer: %v", err)
+	}
 	return nil
 }
 
 func (program program) request(arguments []string) error {
 	flags := program.flags("request", "[options]")
 	device := deviceFlag(flags)
+	store := storeFlag(flags)
 	given := flags.String("comment", "", commentHelp)
 	output := flags.String("output", "", "the `file` to save the request as (default: yubikey-<serial>-9A.zip)")
 	if err := cli.Parse(flags, arguments, 0, "no arguments"); err != nil {
@@ -119,6 +132,10 @@ func (program program) request(arguments []string) error {
 	fmt.Fprintf(program.out, "  PIN policy: %s\n", policyName(pinPolicies, attested.PINPolicy))
 	fmt.Fprintf(program.out, "  Touch policy: %s\n", policyName(touchPolicies, attested.TouchPolicy))
 	fmt.Fprintf(program.out, "Saved. The request is %s\n", *output)
+	if err := program.keepKey(store, serial, request.PublicKey); err != nil {
+		return err
+	}
+	fmt.Fprintf(program.out, "The public key is kept as %s, and cayk user agent offers it, with no certificate until one is imported.\n", store.publicKeyFile(request.Name))
 	return nil
 }
 
