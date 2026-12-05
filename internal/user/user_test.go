@@ -673,7 +673,7 @@ func TestConfigFindsAYubiKeyThatIsConnected(t *testing.T) {
 		t.Errorf("status %d, and the directives are %q: %s", run.status, got, run.err.String())
 	}
 	// What it found is said apart from ssh's configuration.
-	if !strings.Contains(run.err.String(), "YubiKey 12345678: key kept as ") || strings.Contains(run.out.String(), "key kept as") {
+	if !strings.Contains(run.err.String(), "YubiKey 12345678: kept key SHA256:") || strings.Contains(run.out.String(), "kept key") {
 		t.Errorf("it said %q", run.err.String())
 	}
 

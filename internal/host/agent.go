@@ -107,16 +107,15 @@ func (program program) agent(arguments []string) error {
 	// directives too, and is not a failure.
 	var without string
 	certificate, parsed, err := openCertificate(tpm, store, sshKey)
-	offers := "none"
+	offers := ""
 	switch {
 	case errors.Is(err, errNoCertificate):
 		without = "No certificate has been imported for the host key."
 	case err != nil:
 		without = "The certificate that was imported is not offered: " + strings.ReplaceAll(err.Error(), "\n", " ")
-		fmt.Fprintf(program.err, "cayk host: %s: not offered: %v\n", keyLabel, err)
-		offers = "not offered"
+		fmt.Fprintf(program.err, "cayk host: %s: certificate not offered: %v\n", keyLabel, err)
 	default:
-		offers = fmt.Sprintf("%s, serial %d, %s", strings.Join(strings.Fields(parsed.KeyId), " "), parsed.Serial, validUntil(parsed))
+		offers = fmt.Sprintf("%s, serial %d%s", strings.Join(strings.Fields(parsed.KeyId), " "), parsed.Serial, validUntil(parsed))
 	}
 
 	// The key stays loaded for as long as the agent runs, so that a
@@ -148,7 +147,9 @@ func (program program) agent(arguments []string) error {
 	// The same lines as cayk user agent prints, and sshd's last.
 	fmt.Fprintf(program.out, "Store: %s\n", store.folder)
 	fmt.Fprintf(program.out, "Key: %s %s %s\n", keyLabel, sshKey.Type(), ssh.FingerprintSHA256(sshKey))
-	fmt.Fprintf(program.out, "Certificate: %s: %s\n", keyLabel, offers)
+	if offers != "" {
+		fmt.Fprintf(program.out, "Certificate: %s: %s\n", keyLabel, offers)
+	}
 	fmt.Fprintf(program.out, "Socket: %s\n", socket)
 	fmt.Fprintf(program.out, "sshd configuration: %s\n", filepath.Join(runtime, directivesName))
 	program.wait()
@@ -156,12 +157,12 @@ func (program program) agent(arguments []string) error {
 }
 
 // validUntil is when a certificate ends, as cayk user agent prints
-// it.
+// it after what else it says of one, and nothing for one with no end.
 func validUntil(certificate *ssh.Certificate) string {
 	if certificate.ValidBefore == ssh.CertTimeInfinity {
-		return "with no end"
+		return ""
 	}
-	return "until " + time.Unix(int64(certificate.ValidBefore), 0).UTC().Format(time.RFC3339)
+	return ", until " + time.Unix(int64(certificate.ValidBefore), 0).UTC().Format(time.RFC3339)
 }
 
 // openCertificate has the TPM open the wrapped certificate in the

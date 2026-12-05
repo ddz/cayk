@@ -96,7 +96,7 @@ func TestAgentWritesWhatSSHDReads(t *testing.T) {
 
 	// Before there is a certificate, sshd is given the key alone.
 	directives, without := configure()
-	for _, want := range []string{"Store: " + host.data + "\n", "Key: host " + host.hostKey.Type() + " " + ssh.FingerprintSHA256(host.hostKey) + "\n", "Certificate: host: none\n", "Socket: " + socket + "\n", "sshd configuration: " + filepath.Join(runtime, directivesName) + "\n"} {
+	for _, want := range []string{"Store: " + host.data + "\n", "Key: host " + host.hostKey.Type() + " " + ssh.FingerprintSHA256(host.hostKey) + "\n", "Socket: " + socket + "\n", "sshd configuration: " + filepath.Join(runtime, directivesName) + "\n"} {
 		if !strings.Contains(without.out.String(), want) {
 			t.Errorf("the agent printed %q, which lacks %q", without.out.String(), want)
 		}
@@ -157,10 +157,10 @@ func TestAgentWritesWhatSSHDReads(t *testing.T) {
 	if strings.Contains(directives, "HostCertificate") || !strings.Contains(directives, "# The certificate that was imported is not offered") || !strings.Contains(directives, "HostKey ") {
 		t.Errorf("the agent with an expired certificate wrote %q", directives)
 	}
-	if !strings.Contains(agent.out.String(), "Certificate: host: not offered\n") {
+	if strings.Contains(agent.out.String(), "Certificate:") {
 		t.Errorf("the agent with an expired certificate printed %q", agent.out.String())
 	}
-	if !strings.Contains(agent.err.String(), "cayk host: host: not offered: ") || !strings.Contains(agent.err.String(), "expired") {
+	if !strings.Contains(agent.err.String(), "cayk host: host: certificate not offered: ") || !strings.Contains(agent.err.String(), "expired") {
 		t.Errorf("the agent with an expired certificate said %q", agent.err.String())
 	}
 	if _, err := os.Stat(certificateFile); err == nil {

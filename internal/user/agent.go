@@ -140,7 +140,7 @@ func (program program) find(store *store, passed map[uint32]bool) []error {
 			pass(err)
 			return
 		}
-		fmt.Fprintf(program.err, "YubiKey %d: key kept as %s\n", serial, store.publicKeyFile(name))
+		fmt.Fprintf(program.err, "YubiKey %d: kept key %s\n", serial, ssh.FingerprintSHA256(key))
 	})
 }
 
@@ -262,7 +262,7 @@ func (keys *userAgent) Remove(ssh.PublicKey) error { return errOnlySigns }
 // program can open one. It opens them again when it is next asked what
 // it offers.
 func (keys *userAgent) RemoveAll() error {
-	keys.releaseAll("ssh-add -D")
+	keys.releaseAll()
 	return nil
 }
 
@@ -286,12 +286,11 @@ func (keys *userAgent) sign(serial uint32, key ssh.PublicKey, data []byte) (*ssh
 	// touch. Nothing else does, where whoever signs in is: a
 	// window that asks for nothing to be entered was more in the
 	// way than of use.
-	fmt.Fprintf(keys.program.err, "YubiKey %d: signing\n", serial)
 	signature, err := yubiKey.signer.Sign(rand.Reader, data)
 	if err != nil {
 		// A YubiKey that was taken out, or that refused, is
 		// opened anew the next time.
-		keys.release(serial, yubiKey, "did not sign")
+		keys.release(serial, yubiKey)
 		return nil, fmt.Errorf("YubiKey %d did not sign: %v", serial, pivkey.DescribeError(err))
 	}
 	keys.keep(serial, yubiKey)
@@ -306,13 +305,13 @@ func (keys *userAgent) keep(serial uint32, yubiKey *held) {
 		yubiKey.release.Stop()
 	}
 	if keys.hold <= 0 {
-		keys.release(serial, yubiKey, "--hold 0")
+		keys.release(serial, yubiKey)
 		return
 	}
 	yubiKey.release = time.AfterFunc(keys.hold, func() {
 		keys.mutex.Lock()
 		defer keys.mutex.Unlock()
-		keys.release(serial, yubiKey, "unused for "+keys.hold.String())
+		keys.release(serial, yubiKey)
 	})
 }
 
@@ -326,7 +325,7 @@ func (keys *userAgent) open(serial uint32, key ssh.PublicKey) (*held, error) {
 		if err == nil && bytes.Equal(yubiKey.signer.PublicKey().Marshal(), key.Marshal()) {
 			return yubiKey, nil
 		}
-		keys.release(serial, yubiKey, "no longer answers with its key")
+		keys.release(serial, yubiKey)
 	}
 	card, _, err := keys.program.open(serial)
 	if err != nil {
@@ -338,7 +337,6 @@ func (keys *userAgent) open(serial uint32, key ssh.PublicKey) (*held, error) {
 		return nil, err
 	}
 	keys.held[serial] = yubiKey
-	fmt.Fprintf(keys.program.err, "YubiKey %d: opened\n", serial)
 	return yubiKey, nil
 }
 
@@ -367,9 +365,9 @@ func (keys *userAgent) signer(card card, serial uint32, key ssh.PublicKey) (*hel
 	return &held{card: card, signer: signer}, nil
 }
 
-// release lets go of a YubiKey, if it is still the one held, and says
-// why. The caller holds the mutex.
-func (keys *userAgent) release(serial uint32, yubiKey *held, why string) {
+// release lets go of a YubiKey, if it is still the one held. The caller
+// holds the mutex.
+func (keys *userAgent) release(serial uint32, yubiKey *held) {
 	if keys.held[serial] != yubiKey {
 		return
 	}
@@ -378,19 +376,15 @@ func (keys *userAgent) release(serial uint32, yubiKey *held, why string) {
 	}
 	yubiKey.card.Close()
 	delete(keys.held, serial)
-	fmt.Fprintf(keys.program.err, "YubiKey %d: released (%s)\n", serial, why)
 }
 
 // releaseAll lets go of every YubiKey, once whoever is signing has
-// finished, and says why, of none too.
-func (keys *userAgent) releaseAll(why string) {
+// finished.
+func (keys *userAgent) releaseAll() {
 	keys.mutex.Lock()
 	defer keys.mutex.Unlock()
-	if len(keys.held) == 0 {
-		fmt.Fprintf(keys.program.err, "YubiKeys: none held (%s)\n", why)
-	}
 	for serial, yubiKey := range keys.held {
-		keys.release(serial, yubiKey, why)
+		keys.release(serial, yubiKey)
 	}
 }
 
@@ -428,8 +422,8 @@ func (program program) agent(arguments []string) error {
 	}
 	defer os.Remove(path)
 	defer listener.Close()
-	defer keys.releaseAll("agent stopped")
-	defer program.hangup(func() { keys.releaseAll("hangup signal") })()
+	defer keys.releaseAll()
+	defer program.hangup(keys.releaseAll)()
 	go sshagent.Serve(listener, keys)
 
 	// What a log is read for, a fact to a line, and the socket last.
@@ -439,29 +433,30 @@ func (program program) agent(arguments []string) error {
 	}
 	now := program.now()
 	for _, key := range usable {
-		what := "none"
+		fmt.Fprintf(program.out, "Key: %s %s %s\n", key.name, key.key.Type(), ssh.FingerprintSHA256(key.key))
+		// A certificate has a line when it is offered, and one
+		// that is not is said as what is wrong is.
 		switch certificate := key.offered(now); {
 		case certificate != nil:
-			what = fmt.Sprintf("%s, serial %d, %s", oneLine(certificate.KeyId), certificate.Serial, ends(certificate))
+			fmt.Fprintf(program.out, "Certificate: %s: %s, serial %d%s\n", key.name, oneLine(certificate.KeyId), certificate.Serial, ends(certificate))
 		case key.certificate != nil:
-			what = "not offered (expired)"
+			fmt.Fprintf(program.err, "cayk user: %s: certificate not offered: expired\n", key.name)
 		case key.other != nil:
-			what = "not offered (for another key)"
+			fmt.Fprintf(program.err, "cayk user: %s: certificate not offered: for another key\n", key.name)
 		}
-		fmt.Fprintf(program.out, "Key: %s %s %s\n", key.name, key.key.Type(), ssh.FingerprintSHA256(key.key))
-		fmt.Fprintf(program.out, "Certificate: %s: %s\n", key.name, what)
 	}
 	fmt.Fprintf(program.out, "Socket: %s\n", path)
 	program.wait()
 	return nil
 }
 
-// ends is when a certificate ends, as a log has it.
+// ends is when a certificate ends, as a log has it after what else it
+// says of one, and nothing for one with no end.
 func ends(certificate *ssh.Certificate) string {
 	if certificate.ValidBefore == ssh.CertTimeInfinity {
-		return "with no end"
+		return ""
 	}
-	return "until " + time.Unix(int64(certificate.ValidBefore), 0).UTC().Format(time.RFC3339)
+	return ", until " + time.Unix(int64(certificate.ValidBefore), 0).UTC().Format(time.RFC3339)
 }
 
 // socketFlag gives a command the option that says where the agent's
