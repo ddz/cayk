@@ -67,6 +67,7 @@ func (program program) agent(arguments []string) error {
 	flags := program.flags("agent", "[options]")
 	store := storeFlag(flags)
 	directory := flags.String("directory", defaultRuntime, "the `folder` for the agent's socket and what sshd reads: the public key, the certificate and "+directivesName+", which sshd's configuration includes")
+	flags.StringVar(&store.archive, "certificate", "", "the wrapped certificate to offer, the `file` host-<name>-cert.zip as the authority made it, when it is not the one cayk host import kept")
 	if err := cli.Parse(flags, arguments, 0, "no arguments"); err != nil {
 		return err
 	}
@@ -103,6 +104,9 @@ func (program program) agent(arguments []string) error {
 	switch {
 	case errors.Is(err, errNoCertificate):
 		without = noteNoCertificate()
+	case err != nil && store.archive != "":
+		without = noteNamedCertificateNotOffered(store.archive, err)
+		program.printNamedCertificateNotOffered(store.archive, err)
 	case err != nil:
 		without = noteCertificateNotOffered(err)
 		program.printCertificateNotOffered(err)
@@ -145,8 +149,8 @@ func (program program) agent(arguments []string) error {
 }
 
 // openCertificate has the TPM open the wrapped certificate in the
-// store, and returns the certificate for the host key as the authority
-// wrote its file.
+// store, or the one named in its place, and returns the certificate
+// for the host key as the authority wrote its file.
 func openCertificate(tpm transport.TPM, store *store, hostKey ssh.PublicKey) ([]byte, *ssh.Certificate, error) {
 	wrapped, err := store.certificate()
 	if err != nil {
@@ -158,8 +162,8 @@ func openCertificate(tpm transport.TPM, store *store, hostKey ssh.PublicKey) ([]
 	if err != nil {
 		return nil, nil, err
 	}
-	// It was checked when it was imported, and has since had time
-	// to expire.
+	// One that was imported was checked then, and has since had
+	// time to expire. One that was named has not been checked.
 	certificate, err := hostCertificate(contents, hostKey, nil)
 	if err != nil {
 		return nil, nil, errCertificateRefused(err)

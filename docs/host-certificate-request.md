@@ -149,9 +149,25 @@ the two files of the certificate as the CA wrapped it. None is of use
 away from the TPM. The store is `/var/lib/cayk/host` unless `--store` or
 the environment variable `CAYK_HOST_STORE` names another folder, and the
 option wins when both do. `cayk ca` keeps its own in `/var/lib/cayk/ca`,
-beside it, so a host that is also a CA has both. The commands that use
-the TPM, which are all but `public-key`, open `/dev/tpmrm0`. They need
-root, or else to read the store and open that device.
+beside it, so a host that is also a CA has both.
+
+Every command also takes `--key`, the host key's file when it is not
+the store's `host-key.pem`, which the environment variable
+`CAYK_HOST_KEY` names too. `generate` writes the key there, and the
+others read it. `agent` takes `--certificate` besides: the wrapped
+certificate to offer, `host-<name>-cert.zip` as the CA made it, in
+place of any that `import` kept in the store. With both, the agent
+reads nothing from the store, which is how a host's configuration
+holds its key and its certificate. See [The key and the certificate in
+the configuration](#the-key-and-the-certificate-in-the-configuration).
+A certificate that `--certificate` names has not been through `import`,
+so the agent is the first to check it: one that this TPM does not
+open, or that is not a certificate for the host key, in date, is not
+offered, and the agent says why as it does of one that has expired.
+
+The commands that use the TPM, which are all but `public-key`, open
+`/dev/tpmrm0`. They need root, or else to read the store and open that
+device.
 
 ### On NixOS
 
@@ -176,8 +192,13 @@ does for host keys in files.
 | --- | --- |
 | `enable` | Whether sshd uses a host key in the TPM |
 | `store` | The folder for the host key and its wrapped certificate, `/var/lib/cayk/host` unless given |
-| `generateKey` | Whether a host with no host key generates one when it starts. `true` unless given. When it is off, the agent is not started until `cayk host generate` has been run |
+| `key` | The host key's file, when the configuration holds it and the store does not. None unless given |
+| `certificate` | The wrapped certificate's file, `host-<name>-cert.zip`, when the configuration holds it. None unless given |
+| `generateKey` | Whether a host with no host key generates one when it starts. `true` unless given. When it is off, the agent is not started until `cayk host generate` has been run. It does nothing when `key` is given |
 | `replaceHostKeys` | Whether the key in the TPM is the only host key. `true` unless given |
+
+[The NixOS module](nixos-module.md) says more of each option, and of
+what the module sets up.
 
 The cayk it runs is `programs.cayk.package`, which is the flake's
 unless given. A machine that is a CA and no host of cayk's needs only
@@ -207,6 +228,51 @@ cannot be reached over SSH.
 
 After `cayk host import`, restarting the agent and reloading sshd, as
 above, has sshd offer the new certificate.
+
+#### The key and the certificate in the configuration
+
+The host key's file and the wrapped certificate are of use to one TPM
+alone, so both can be kept with the host's configuration, in git, and
+the host then has nothing of its own to keep:
+
+```nix
+{
+  services.cayk.host = {
+    enable = true;
+    key = ./web1-host-key.pem;
+    certificate = ./host-web1.example.com-cert.zip;
+  };
+}
+```
+
+Both are copied to the Nix store, where anyone on the host reads them.
+The host generates no key, and the agent is given the two files, with
+`--key` and `--certificate`. Either option may be given without the
+other: the store's key or its certificate is used for the one that is
+not.
+
+The key is made on the host, since its TPM makes it, before there is a
+file to name:
+
+```bash
+cayk host generate --key web1-host-key.pem
+```
+
+That file goes into the configuration. Once the host runs with it,
+`CAYK_HOST_KEY` names the key's file there for `cayk host` run by
+hand, as `request` is. sudo does not pass the variable on, so under
+sudo the option does:
+
+```bash
+sudo cayk host request --key "$CAYK_HOST_KEY"
+```
+
+The wrapped certificate that `cayk ca sign` makes for that request
+goes into the configuration as it came, with no `cayk host import`. A
+configuration with another key or certificate starts the agent and
+sshd again when the host switches to it. A certificate that the agent
+does not offer leaves sshd with the key alone: `systemctl status
+cayk-host-agent` and the comment in `/run/cayk/sshd.conf` say why.
 
 ## The host key
 
@@ -244,6 +310,7 @@ gives.
 | Option | Meaning |
 | --- | --- |
 | `--store` | The folder that holds the host key |
+| `--key` | The host key's file, when it is not in the store |
 | `--name` | The host's name in the request |
 | `--output` | The file to save |
 | `--ek-cert` | The EK's certificate, in PEM or DER, from the TPM's maker, when the TPM does not hold it |
@@ -383,6 +450,7 @@ cayk host import --authority /etc/ssh/ca.pub host-web1.example.com-cert.zip
 | Option | Meaning |
 | --- | --- |
 | `--store` | The folder that holds the host key, where the wrapped certificate is kept too |
+| `--key` | The host key's file, when it is not in the store |
 | `--authority` | The CA's public key file. When given, the certificate must be signed by that key |
 
 It has the TPM make the EK and the AK again and open the credential with

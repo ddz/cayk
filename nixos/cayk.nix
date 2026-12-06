@@ -21,6 +21,15 @@ let
 
   cayk = lib.getExe config.programs.cayk.package;
 
+  # The host key and its wrapped certificate, when the configuration
+  # names them. One that is a path in the configuration's own source
+  # is copied to the Nix store, and one that is text is left where it
+  # is.
+  key = lib.optionalString (cfg.key != null) "${cfg.key}";
+  certificate = lib.optionalString (cfg.certificate != null) "${cfg.certificate}";
+  # The host generates a key only when it is given none.
+  generate = cfg.generateKey && cfg.key == null;
+
   # What `services.cayk.host` configures.
   host = {
     assertions = [
@@ -33,6 +42,9 @@ let
     # For `cayk host request` and `cayk host import`, which are run by
     # hand.
     programs.cayk.enable = true;
+    # So those find the host key that the agent is given. sudo does
+    # not pass it on, and `--key "$CAYK_HOST_KEY"` does.
+    environment.variables.CAYK_HOST_KEY = lib.mkIf (cfg.key != null) key;
 
     # An option's default gives way to any definition, and this one adds
     # nothing to the keys that are named elsewhere.
@@ -68,14 +80,16 @@ let
       # A host that is to be given its key by hand has no agent until
       # it has one, where it would have an agent that fails over and
       # over.
-      unitConfig.ConditionPathExists = lib.mkIf (!cfg.generateKey) "${cfg.store}/host-key.pem";
+      unitConfig.ConditionPathExists = lib.mkIf (
+        !cfg.generateKey && cfg.key == null
+      ) "${cfg.store}/host-key.pem";
 
       serviceConfig = {
         # The agent tells systemd when its socket is answering and
         # the directives are written.
         Type = "notify";
         RuntimeDirectory = "cayk";
-        ExecStartPre = lib.optional cfg.generateKey (
+        ExecStartPre = lib.optional generate (
           pkgs.writeShellScript "cayk-host-generate" ''
             if [ ! -e ${lib.escapeShellArg "${cfg.store}/host-key.pem"} ]; then
               exec ${
@@ -93,15 +107,25 @@ let
         # After `cayk host import`, `systemctl restart cayk-host-agent`
         # and `systemctl reload sshd` have sshd offer the new
         # certificate.
-        ExecStart = lib.escapeShellArgs [
-          cayk
-          "host"
-          "agent"
-          "--store"
-          cfg.store
-          "--directory"
-          runtime
-        ];
+        ExecStart = lib.escapeShellArgs (
+          [
+            cayk
+            "host"
+            "agent"
+            "--store"
+            cfg.store
+            "--directory"
+            runtime
+          ]
+          ++ lib.optionals (cfg.key != null) [
+            "--key"
+            key
+          ]
+          ++ lib.optionals (cfg.certificate != null) [
+            "--certificate"
+            certificate
+          ]
+        );
         Restart = "always";
         RestartSec = 2;
       };
@@ -112,6 +136,13 @@ let
     systemd.services.sshd = lib.mkIf (!config.services.openssh.startWhenNeeded) {
       wants = [ "cayk-host-agent.service" ];
       after = [ "cayk-host-agent.service" ];
+      # A configuration with another key or certificate starts the
+      # agent again, since its command is another, and sshd reads
+      # what an agent writes only when it starts.
+      restartTriggers = [
+        key
+        certificate
+      ];
     };
     systemd.services."sshd@" = lib.mkIf config.services.openssh.startWhenNeeded {
       wants = [ "cayk-host-agent.service" ];
@@ -139,6 +170,35 @@ in
         The folder `cayk host` keeps the host key and its wrapped
         certificate in. Neither is of use away from the TPM, but the
         host key is lost with the folder.
+      '';
+    };
+
+    key = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      example = lib.literalExpression "./web1-host-key.pem";
+      description = ''
+        The host key's file, as `cayk host generate` made it, when it
+        is kept with the host's configuration and not in the store. A
+        path in the configuration's source is copied to the Nix store,
+        where anyone reads it, which gives nothing away: the file is
+        of use to this host's TPM alone. With it, `generateKey` does
+        nothing, and `CAYK_HOST_KEY` names the file for `cayk host`
+        run by hand.
+      '';
+    };
+
+    certificate = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      example = lib.literalExpression "./host-web1-cert.zip";
+      description = ''
+        The host key's wrapped certificate, `host-<name>-cert.zip` as
+        `cayk ca sign` made it, for sshd to offer in place of any that
+        `cayk host import` kept in the store. Only this host's TPM
+        opens it. One that does not open, has expired or is for
+        another key is not offered, which the agent says, and sshd
+        has the key without it.
       '';
     };
 

@@ -527,6 +527,9 @@ does by itself.
 | `askpass` | The program that asks for the PIN, which is the agent's `SSH_ASKPASS` |
 | `identityAgent` | Not set but read: the socket as `ssh`'s configuration is to name it |
 
+[The home-manager module](home-manager-module.md) says more of each
+option, and of what the module sets up.
+
 The module writes no `IdentityAgent` line itself, since which hosts
 the agent is for is the user's to say. An older home-manager has
 `programs.ssh.matchBlocks."*".identityAgent` where a newer one has

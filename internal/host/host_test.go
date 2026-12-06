@@ -151,7 +151,7 @@ func (host *host) run(arguments ...string) int {
 // offered has the TPM open the certificate that was imported, as the
 // agent does for sshd when it starts.
 func (host *host) offered() ([]byte, error) {
-	contents, _, err := openCertificate(host.tpm, &store{host.data}, host.hostKey)
+	contents, _, err := openCertificate(host.tpm, &store{folder: host.data}, host.hostKey)
 	return contents, err
 }
 
@@ -695,7 +695,7 @@ func TestHostKeyThatCanLeave(t *testing.T) {
 	storage.Flush(host.tpm)
 	public, err := created.OutPublic.Contents()
 	check(t, err)
-	check(t, (&store{host.data}).saveKey(&tpmkey.Stored{Public: public, Private: created.OutPrivate}))
+	check(t, (&store{folder: host.data}).saveKey(&tpmkey.Stored{Public: public, Private: created.OutPrivate}))
 
 	request, err := hostrequest.Read(host.request())
 	check(t, err)
@@ -717,7 +717,7 @@ func TestRequestFailures(t *testing.T) {
 	}
 
 	// A key the TPM did not wrap, as another TPM's is to this one.
-	keys := &store{host.data}
+	keys := &store{folder: host.data}
 	key, err := keys.key()
 	check(t, err)
 	key.Private.Buffer[len(key.Private.Buffer)-1] ^= 1

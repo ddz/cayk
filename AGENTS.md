@@ -38,6 +38,8 @@ repository so that `go install github.com/ddz/cayk@latest` finds it.
 | `docs/certificate-authority.md` | What `cayk ca` does and how it is used |
 | `docs/host-certificate-request.md` | A host's request, its wrapped certificate, and `cayk host` |
 | `docs/cayk-user.md` | The request `cayk user` makes, its wrapped certificate, and `cayk user` |
+| `docs/nixos-module.md` | The NixOS module's options, and what it sets up |
+| `docs/home-manager-module.md` | The home-manager module's options, and what it sets up |
 
 ## Building and testing
 
@@ -157,6 +159,14 @@ Things to know:
 - **With no host keys in files, NixOS's `sshd-keygen` has nothing to
   run**, which systemd refuses. The module turns
   `services.openssh.generateHostKeys` off then.
+- **`cayk host agent --certificate` takes the archive the authority
+  made**, and not the two files `import` keeps, so that a host's
+  configuration holds one file that nothing on the host had to make.
+  The agent is then the first to check it, and does not fail for one
+  it can't offer, as it does not for one that has expired.
+- **The module's `key` and `certificate` are sshd's
+  `restartTriggers`.** sshd reads what the agent writes only when it
+  starts, and the path the agent writes to does not change with them.
 - **The simulated TPM is one to a process.** A second
   `simulator.OpenSimulator` waits for the first to close, for ever in a
   test that holds both.
@@ -609,6 +619,14 @@ was changed to reload sshd:
   certificate from that authority and from no other, and a machine
   that is restarted offers its certificate again.
 
+**Go tests of a host key and certificate kept elsewhere**, added on
+2026-12-05 and run on a Mac that day, against the simulated TPM:
+`generate`, `public-key`, `request` and `import` with `--key` or
+`CAYK_HOST_KEY`, with no store made until `import`, and the agent
+with `--key` and `--certificate` writing the certificate for sshd from
+the authority's archive, and offering the key alone for an archive
+that is not there or holds another key's certificate.
+
 **By hand, once, in tests that are not kept**: on 2026-11-27,
 [go-tpm-keyfiles](https://github.com/foxboron/go-tpm-keyfiles) read a
 key `cayk host` generated, loaded it in the simulated TPM and signed
@@ -623,6 +641,14 @@ In the tests:
 - In a VM: an RSA EK, `generate --replace`, a certificate that has
   expired, and `request` with `--name` or `--ek-cert`. The Go tests
   cover each against the simulated TPM.
+
+- The module's `key` and `certificate`, added on 2026-12-05. The
+  `host` check has a machine whose configuration names its key, and
+  was evaluated and its script linted on a Mac, and has not run since.
+  No VM test gives a machine `certificate`. Nothing has shown that
+  switching to a configuration with another key or certificate starts
+  the agent before it starts sshd again, or that a login shell has
+  `CAYK_HOST_KEY`.
 
 On hardware, where nothing has been tried:
 

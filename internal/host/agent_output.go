@@ -74,6 +74,14 @@ func (program program) printCertificateNotOffered(err error) {
 		err)
 }
 
+// printNamedCertificateNotOffered is the same for a certificate that
+// --certificate names, with its file.
+func (program program) printNamedCertificateNotOffered(archive string, err error) {
+	fmt.Fprintf(program.err,
+		"cayk host: certificate in %s not offered: %v\n",
+		archive, err)
+}
+
 // What it writes in sshd's configuration, as a comment, in place of a
 // certificate.
 
@@ -85,6 +93,13 @@ func noteNoCertificate() string {
 // noteCertificateNotOffered is a certificate that sshd is not given.
 func noteCertificateNotOffered(err error) string {
 	return "The certificate that was imported is not offered: " +
+		strings.ReplaceAll(err.Error(), "\n", " ")
+}
+
+// noteNamedCertificateNotOffered is a certificate that --certificate
+// names and that sshd is not given.
+func noteNamedCertificateNotOffered(archive string, err error) string {
+	return "The certificate in " + archive + " is not offered: " +
 		strings.ReplaceAll(err.Error(), "\n", " ")
 }
 
@@ -112,8 +127,8 @@ func errCantNotify(err error) error {
 	return fmt.Errorf("systemd can't be told that the agent is answering: %v", err)
 }
 
-// errCertificateRefused is a certificate that was imported and is not
-// one to offer now. printCertificateNotOffered prints it.
+// errCertificateRefused is a certificate, imported or named, that is
+// not one to offer now. printCertificateNotOffered prints it.
 func errCertificateRefused(err error) error {
 	return fmt.Errorf("the certificate is refused: %v", err)
 }

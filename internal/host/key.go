@@ -21,7 +21,7 @@ func (program program) generate(arguments []string) error {
 		return err
 	}
 	if has && !*replace {
-		return fmt.Errorf("there is a host key in %s already. --replace generates another in its place, which the clients that know this one won't know", store.folder)
+		return fmt.Errorf("there is a host key at %s already. --replace generates another in its place, which the clients that know this one won't know", store.keyFile())
 	}
 
 	tpm, err := program.tpm()

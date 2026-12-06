@@ -3,7 +3,9 @@ package host
 import (
 	"bytes"
 	"crypto/rand"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"os"
 	"os/exec"
@@ -58,10 +60,11 @@ type running struct {
 	ended    chan int
 }
 
-// start runs cayk host agent in a folder, and returns once it has
+// start runs cayk host agent in a folder, with any other options it is
+// to have, and returns once it has
 // written what sshd reads there. A test that expects it to end instead
 // reads its status from ended.
-func (host *host) start(runtime string) *running {
+func (host *host) start(runtime string, options ...string) *running {
 	host.t.Helper()
 	agent := &running{stop: make(chan struct{}), ended: make(chan int, 1)}
 	program := program{
@@ -72,7 +75,8 @@ func (host *host) start(runtime string) *running {
 	}
 	directives := filepath.Join(runtime, directivesName)
 	os.Remove(directives)
-	go func() { agent.ended <- program.run([]string{"agent", "--store", host.data, "--directory", runtime}) }()
+	arguments := append([]string{"agent", "--store", host.data, "--directory", runtime}, options...)
+	go func() { agent.ended <- program.run(arguments) }()
 	for attempt := 0; ; attempt++ {
 		if _, err := os.Stat(directives); err == nil {
 			return agent
@@ -174,7 +178,7 @@ func TestAgentWritesWhatSSHDReads(t *testing.T) {
 	check(t, err)
 	wrapped, err := hostrequest.Wrap(request, facts, ssh.MarshalAuthorizedKey(expired), rand.Reader)
 	check(t, err)
-	check(t, (&store{host.data}).saveCertificate(wrapped))
+	check(t, (&store{folder: host.data}).saveCertificate(wrapped))
 	directives, agent := configure()
 	if strings.Contains(directives, "HostCertificate") || !strings.Contains(directives, "# The certificate that was imported is not offered") || !strings.Contains(directives, "HostKey ") {
 		t.Errorf("the agent with an expired certificate wrote %q", directives)
@@ -312,4 +316,102 @@ func mustParse(t *testing.T, line []byte) ssh.PublicKey {
 	key, _, _, _, err := ssh.ParseAuthorizedKey(line)
 	check(t, err)
 	return key
+}
+
+// A host whose configuration holds its key and its certificate, as
+// files that are named to cayk host, has neither in its store.
+func TestKeyAndCertificateKeptElsewhere(t *testing.T) {
+	host := newHost(t)
+	host.store(tpmattest.ECCEndorsement.Certificate, host.certifyEndorsement(tpmattest.ECCEndorsement))
+	key := filepath.Join(host.folder, "configuration", "web1.pem")
+	if status := host.run("generate", "--key", key); status != 0 || !strings.Contains(host.out.String(), key) {
+		t.Fatalf("generate ended with %d and printed %q: %s", status, host.out.String(), host.err.String())
+	}
+	if info, err := os.Stat(key); err != nil || info.Mode().Perm() != 0o600 {
+		t.Errorf("the host key's file is %v: %v", info, err)
+	}
+	if _, err := os.Stat(host.data); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("generate with the key elsewhere made the store: %v", err)
+	}
+	if status := host.run("generate", "--key", key); status != 1 || !strings.Contains(host.err.String(), key) {
+		t.Errorf("generate over the key ended with %d: %s", status, host.err.String())
+	}
+	// The store has no key, and says where it looked.
+	if status := host.run("public-key"); status != 1 || !strings.Contains(host.err.String(), filepath.Join(host.data, keyName)) {
+		t.Errorf("public-key with no key in the store ended with %d: %s", status, host.err.String())
+	}
+	if status := host.run("public-key", "--key", key); status != 0 {
+		t.Fatalf("public-key ended with %d: %s", status, host.err.String())
+	}
+	host.hostKey = mustParse(t, host.out.Bytes())
+	// The environment names the file too, and the option wins.
+	t.Setenv("CAYK_HOST_KEY", key)
+	if status := host.run("public-key"); status != 0 || !bytes.Equal(host.out.Bytes(), ssh.MarshalAuthorizedKey(host.hostKey)) {
+		t.Errorf("public-key with the key in the environment ended with %d and printed %q: %s", status, host.out.String(), host.err.String())
+	}
+	if status := host.run("public-key", "--key", filepath.Join(host.folder, "another.pem")); status != 1 {
+		t.Errorf("public-key with a key that is not there ended with %d", status)
+	}
+	t.Setenv("CAYK_HOST_KEY", "")
+
+	authority := newAuthority(t, host.maker)
+	// A certificate for another key, wrapped for this host, and then
+	// the host's own.
+	other := mustParse(t, ssh.MarshalAuthorizedKey(authority.signer.PublicKey()))
+	another := filepath.Join(host.folder, "host-another-cert.zip")
+	check(t, os.Rename(authority.wrapFor(host.request("--key", key), authority.certificate(other, ssh.HostCert)), another))
+	certificate := authority.certificate(host.hostKey, ssh.HostCert)
+	wrapped := authority.wrapFor(host.request("--key", key), certificate)
+
+	runtime := shortFolder(t)
+	certificateFile := filepath.Join(runtime, hostCertificateName)
+	configure := func(options ...string) (string, *running) {
+		t.Helper()
+		agent := host.start(runtime, append([]string{"--key", key}, options...)...)
+		written, err := os.ReadFile(filepath.Join(runtime, directivesName))
+		check(t, err)
+		host.end(agent)
+		return string(written), agent
+	}
+	directives, _ := configure("--certificate", wrapped)
+	if !strings.Contains(directives, "HostCertificate "+certificateFile+"\n") {
+		t.Errorf("the agent wrote %q, which names no certificate", directives)
+	}
+	if saved, err := os.ReadFile(certificateFile); err != nil || !bytes.Equal(saved, certificate) {
+		t.Errorf("the certificate that was saved is %q: %v", saved, err)
+	}
+	if _, err := os.Stat(host.data); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("the agent made the store: %v", err)
+	}
+
+	// A certificate that is not there, or is another key's, is not
+	// offered, and sshd is still given the key.
+	missing := filepath.Join(host.folder, "host-none-cert.zip")
+	for archive, why := range map[string]string{missing: "can't be read", another: "for another key"} {
+		directives, agent := configure("--certificate", archive)
+		if strings.Contains(directives, "HostCertificate") || !strings.Contains(directives, "# The certificate in "+archive+" is not offered") || !strings.Contains(directives, "HostKey ") {
+			t.Errorf("the agent with %s wrote %q", archive, directives)
+		}
+		if !strings.Contains(agent.err.String(), why) {
+			t.Errorf("the agent with %s said %q", archive, agent.err.String())
+		}
+		if _, err := os.Stat(certificateFile); !errors.Is(err, fs.ErrNotExist) {
+			t.Errorf("the agent with %s left a certificate for sshd: %v", archive, err)
+		}
+	}
+
+	// With no certificate named, it is the store's that is offered,
+	// which import keeps for a key that is elsewhere too.
+	if directives, _ := configure(); !strings.Contains(directives, "# No certificate has been imported") {
+		t.Errorf("the agent with nothing imported wrote %q", directives)
+	}
+	if status := host.run("import", "--key", key, wrapped); status != 0 {
+		t.Fatalf("import ended with %d: %s", status, host.err.String())
+	}
+	if directives, _ := configure(); !strings.Contains(directives, "HostCertificate "+certificateFile+"\n") {
+		t.Errorf("the agent wrote %q, which names no certificate", directives)
+	}
+	if files, err := os.ReadDir(host.data); err != nil || len(files) != 2 {
+		t.Errorf("the store holds %d files, not the wrapped certificate's two: %v", len(files), err)
+	}
 }

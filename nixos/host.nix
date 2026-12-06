@@ -1,9 +1,9 @@
 # A NixOS test of the module, `services.cayk.host`, and each of its
 # options: machines with software TPMs start, and sshd on each offers
 # the host key in its TPM. The first has the options as they are unless
-# given, the second has each of them otherwise, and the third has sshd
-# started by its socket. None has a certificate, which end-to-end.nix
-# covers. It needs Linux and KVM, so `nix flake check` runs it there
+# given, the second has each of them otherwise, the third has sshd
+# started by its socket, and the fourth has its host key named by its
+# configuration. None has a certificate, which end-to-end.nix covers. It needs Linux and KVM, so `nix flake check` runs it there
 # and nowhere else.
 { module }:
 let
@@ -34,6 +34,15 @@ in
   nodes.activated = {
     imports = [ machine ];
     services.openssh.startWhenNeeded = true;
+  };
+
+  # A host key that the configuration names. A real one is a file
+  # beside the configuration, which is made for a TPM that is there
+  # already. This machine's TPM is new each time, so the file is one
+  # the test makes once the machine runs.
+  nodes.declared = {
+    imports = [ machine ];
+    services.cayk.host.key = "/var/lib/declared/host-key.pem";
   };
 
   testScript = ''
@@ -129,8 +138,25 @@ in
         activated.wait_for_open_port(22)
         assert offered(activated) == {host_key(activated)}, offered(activated)
 
+    with subtest("key: a host is given the key its configuration names, and generates none"):
+        named = "/var/lib/declared/host-key.pem"
+        declared.wait_for_unit("sshd.service")
+        declared.fail("systemctl is-active cayk-host-agent.service")
+        declared.fail(f"test -e {named}")
+        declared.fail("test -e /var/lib/cayk")
+        declared.succeed(f"grep -F CAYK_HOST_KEY /etc/set-environment | grep -F {named}")
+        declared.succeed(f"cayk host generate --key {named}")
+        key = host_key(declared, f"--key {named}")
+        # The agent has failed for want of the key until now.
+        declared.succeed("systemctl reset-failed cayk-host-agent.service")
+        declared.succeed("systemctl restart cayk-host-agent.service")
+        declared.succeed("systemctl restart sshd.service")
+        declared.wait_for_open_port(22)
+        assert offered(declared) == {key}, offered(declared)
+        declared.fail("test -e /var/lib/cayk")
+
     with subtest("systemd has nothing to say against the units"):
-        for machine in (defaults, otherwise, activated):
+        for machine in (defaults, otherwise, activated, declared):
             machine.fail("journalctl -b | grep -i -e 'ordering cycle' -e 'bad unit file setting'")
         # With no host keys in files, nothing is to generate any.
         defaults.fail("systemctl cat sshd-keygen.service")
