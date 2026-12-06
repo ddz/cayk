@@ -1,4 +1,4 @@
-package request_test
+package userrequest_test
 
 import (
 	"bytes"
@@ -7,15 +7,15 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/ddz/cayk/internal/ca/request"
-	"github.com/ddz/cayk/internal/ca/requesttest"
 	"github.com/ddz/cayk/internal/certs"
+	"github.com/ddz/cayk/internal/userrequest"
+	"github.com/ddz/cayk/internal/userrequest/userrequesttest"
 )
 
 // The options that trust a made-up request's authorities.
-func options(t *testing.T, made *requesttest.Request) request.Options {
+func options(t *testing.T, made *userrequesttest.Request) userrequest.Options {
 	t.Helper()
-	options := request.DefaultOptions()
+	options := userrequest.DefaultOptions()
 	var err error
 	if options.YubicoAuthorities, err = certs.Parse(made.YubicoCA); err != nil {
 		t.Fatal(err)
@@ -28,12 +28,12 @@ func options(t *testing.T, made *requesttest.Request) request.Options {
 	return options
 }
 
-func files(made *requesttest.Request) *request.Files {
-	return &request.Files{Name: made.Name, PublicKey: made.PublicKey, Attestation: made.Attestation, AppAttest: made.AppAttest}
+func files(made *userrequesttest.Request) *userrequest.Files {
+	return &userrequest.Files{Name: made.Name, PublicKey: made.PublicKey, Attestation: made.Attestation, AppAttest: made.AppAttest}
 }
 
 func TestThePinnedAuthoritiesAreTheFiveCertificates(t *testing.T) {
-	options := request.DefaultOptions()
+	options := userrequest.DefaultOptions()
 
 	var names []string
 	for _, authority := range options.YubicoAuthorities {
@@ -52,9 +52,9 @@ func TestThePinnedAuthoritiesAreTheFiveCertificates(t *testing.T) {
 }
 
 func TestARequestAttestsItsKeyAndYubiKey(t *testing.T) {
-	made := requesttest.Make(t, requesttest.Spec{})
+	made := userrequesttest.Make(t, userrequesttest.Spec{})
 
-	facts, err := request.Verify(files(made), options(t, made))
+	facts, err := userrequest.Verify(files(made), options(t, made))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestARequestAttestsItsKeyAndYubiKey(t *testing.T) {
 	if facts.PINPolicy != "once" || facts.TouchPolicy != "cached" || facts.Slot != "CN=YubiKey PIV Attestation 9a" {
 		t.Errorf("the slot is %s with PIN %s and touch %s", facts.Slot, facts.PINPolicy, facts.TouchPolicy)
 	}
-	if facts.Environment != "production" || facts.Counter != 7 || facts.AppID != requesttest.AppID {
+	if facts.Environment != "production" || facts.Counter != 7 || facts.AppID != userrequesttest.AppID {
 		t.Errorf("App Attest is %s for %s at counter %d", facts.Environment, facts.AppID, facts.Counter)
 	}
 	if facts.AttestationSerial == "" || facts.KeyID == "" || facts.KeyCertificateExpired {
@@ -77,13 +77,13 @@ func TestARequestAttestsItsKeyAndYubiKey(t *testing.T) {
 }
 
 func TestTwoRequestsHaveDifferentAttestationSerials(t *testing.T) {
-	first, second := requesttest.Make(t, requesttest.Spec{}), requesttest.Make(t, requesttest.Spec{})
+	first, second := userrequesttest.Make(t, userrequesttest.Spec{}), userrequesttest.Make(t, userrequesttest.Spec{})
 
-	one, err := request.Verify(files(first), options(t, first))
+	one, err := userrequest.Verify(files(first), options(t, first))
 	if err != nil {
 		t.Fatal(err)
 	}
-	two, err := request.Verify(files(second), options(t, second))
+	two, err := userrequest.Verify(files(second), options(t, second))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,65 +94,65 @@ func TestTwoRequestsHaveDifferentAttestationSerials(t *testing.T) {
 }
 
 func TestARequestThatWasChangedIsRefused(t *testing.T) {
-	other := requesttest.Make(t, requesttest.Spec{})
+	other := userrequesttest.Make(t, userrequesttest.Spec{})
 	cases := []struct {
 		name   string
-		spec   requesttest.Spec
-		change func(made *requesttest.Request, options *request.Options)
+		spec   userrequesttest.Spec
+		change func(made *userrequesttest.Request, options *userrequest.Options)
 		want   string
 	}{
 		{
 			name: "the attestation file has other line endings",
-			change: func(made *requesttest.Request, _ *request.Options) {
+			change: func(made *userrequesttest.Request, _ *userrequest.Options) {
 				made.Attestation = bytes.ReplaceAll(made.Attestation, []byte("\n"), []byte("\r\n"))
 			},
 			want: "not the App Attest key's signature over this attestation file",
 		},
 		{
 			name: "the public key is another key",
-			change: func(made *requesttest.Request, _ *request.Options) {
+			change: func(made *userrequesttest.Request, _ *userrequest.Options) {
 				made.PublicKey = other.PublicKey
 			},
 			want: "for a different key",
 		},
 		{
 			name: "the public key file holds two keys",
-			change: func(made *requesttest.Request, _ *request.Options) {
+			change: func(made *userrequesttest.Request, _ *userrequest.Options) {
 				made.PublicKey = append(append([]byte{}, made.PublicKey...), other.PublicKey...)
 			},
 			want: "not one SSH public key",
 		},
 		{
 			name: "the YubiKey's attestation is from another YubiKey",
-			change: func(made *requesttest.Request, _ *request.Options) {
+			change: func(made *userrequesttest.Request, _ *userrequest.Options) {
 				made.Attestation, made.PublicKey = other.Attestation, other.PublicKey
 			},
 			want: "not signed by a Yubico PIV attestation authority",
 		},
 		{
 			name: "the YubiKey's authority is not a pinned one",
-			change: func(_ *requesttest.Request, options *request.Options) {
-				options.YubicoAuthorities = request.DefaultOptions().YubicoAuthorities
+			change: func(_ *userrequesttest.Request, options *userrequest.Options) {
+				options.YubicoAuthorities = userrequest.DefaultOptions().YubicoAuthorities
 			},
 			want: "not signed by a Yubico PIV attestation authority",
 		},
 		{
 			name: "the certificate from slot F9 is missing",
-			change: func(made *requesttest.Request, _ *request.Options) {
+			change: func(made *userrequesttest.Request, _ *userrequest.Options) {
 				made.Attestation = made.Attestation[:bytes.Index(made.Attestation[1:], []byte("-----BEGIN"))+1]
 			},
 			want: "holds 1 certificates, not 2",
 		},
 		{
 			name: "Apple's root is not the pinned one",
-			change: func(_ *requesttest.Request, options *request.Options) {
-				options.AppleRoot = request.DefaultOptions().AppleRoot
+			change: func(_ *userrequesttest.Request, options *userrequest.Options) {
+				options.AppleRoot = userrequest.DefaultOptions().AppleRoot
 			},
 			want: "not signed by Apple's App Attestation Root CA",
 		},
 		{
 			name: "the App Attest file is another request's",
-			change: func(made *requesttest.Request, options *request.Options) {
+			change: func(made *userrequesttest.Request, options *userrequest.Options) {
 				made.AppAttest = other.AppAttest
 				roots, _ := certs.Parse(other.AppleRoot)
 				options.AppleRoot = roots[0]
@@ -161,24 +161,24 @@ func TestARequestThatWasChangedIsRefused(t *testing.T) {
 		},
 		{
 			name: "another app made the request",
-			spec: requesttest.Spec{AppID: "ABCDE12345.com.example.cayk.daemon"},
+			spec: userrequesttest.Spec{AppID: "ABCDE12345.com.example.cayk.daemon"},
 			want: "belongs to another app",
 		},
 		{
 			name: "the App Attest key is from the development environment",
-			spec: requesttest.Spec{Development: true},
+			spec: userrequesttest.Spec{Development: true},
 			want: "development environment",
 		},
 		{
 			name: "the assertion's counter is 0",
-			change: func(made *requesttest.Request, _ *request.Options) {
+			change: func(made *userrequesttest.Request, _ *userrequest.Options) {
 				made.Assert(t, 0)
 			},
 			want: "counter is 0",
 		},
 		{
 			name: "the App Attest file lacks a field",
-			change: func(made *requesttest.Request, _ *request.Options) {
+			change: func(made *userrequesttest.Request, _ *userrequest.Options) {
 				made.AppAttest = bytes.Replace(made.AppAttest, []byte(`"keyId"`), []byte(`"keyIdentifier"`), 1)
 			},
 			want: "a field is missing",
@@ -186,13 +186,13 @@ func TestARequestThatWasChangedIsRefused(t *testing.T) {
 	}
 	for _, item := range cases {
 		t.Run(item.name, func(t *testing.T) {
-			made := requesttest.Make(t, item.spec)
+			made := userrequesttest.Make(t, item.spec)
 			options := options(t, made)
 			if item.change != nil {
 				item.change(made, &options)
 			}
 
-			_, err := request.Verify(files(made), options)
+			_, err := userrequest.Verify(files(made), options)
 
 			if err == nil || !strings.Contains(err.Error(), item.want) {
 				t.Errorf("the error is %v, which does not say %q", err, item.want)
@@ -202,11 +202,11 @@ func TestARequestThatWasChangedIsRefused(t *testing.T) {
 }
 
 func TestADevelopmentKeyIsAcceptedWhenAllowed(t *testing.T) {
-	made := requesttest.Make(t, requesttest.Spec{Development: true})
+	made := userrequesttest.Make(t, userrequesttest.Spec{Development: true})
 	options := options(t, made)
 	options.AllowDevelopment = true
 
-	facts, err := request.Verify(files(made), options)
+	facts, err := userrequest.Verify(files(made), options)
 
 	if err != nil || facts.Environment != "development" {
 		t.Errorf("the environment is %v, the error %v", facts, err)
@@ -216,9 +216,9 @@ func TestADevelopmentKeyIsAcceptedWhenAllowed(t *testing.T) {
 // Apple's certificate for the key lasts three days, and Cayk keeps the
 // key far longer.
 func TestAnExpiredKeyCertificateIsNotedAndAccepted(t *testing.T) {
-	made := requesttest.Make(t, requesttest.Spec{KeyCertificateExpired: true})
+	made := userrequesttest.Make(t, userrequesttest.Spec{KeyCertificateExpired: true})
 
-	facts, err := request.Verify(files(made), options(t, made))
+	facts, err := userrequest.Verify(files(made), options(t, made))
 
 	if err != nil {
 		t.Fatal(err)
@@ -229,11 +229,11 @@ func TestAnExpiredKeyCertificateIsNotedAndAccepted(t *testing.T) {
 }
 
 func TestAYubiKeyCertificateThatExpiredIsRefused(t *testing.T) {
-	made := requesttest.Make(t, requesttest.Spec{})
+	made := userrequesttest.Make(t, userrequesttest.Spec{})
 	options := options(t, made)
 	options.Now = options.Now.AddDate(0, 0, 40)
 
-	_, err := request.Verify(files(made), options)
+	_, err := userrequest.Verify(files(made), options)
 
 	if err == nil || !strings.Contains(err.Error(), "certificate is not valid now") {
 		t.Errorf("the error is %v", err)
@@ -241,9 +241,9 @@ func TestAYubiKeyCertificateThatExpiredIsRefused(t *testing.T) {
 }
 
 func TestARequestIsReadFromAnArchive(t *testing.T) {
-	made := requesttest.Make(t, requesttest.Spec{})
+	made := userrequesttest.Make(t, userrequesttest.Spec{})
 
-	read, err := request.Read(made.Write(t, t.TempDir()))
+	read, err := userrequest.Read(made.Write(t, t.TempDir()))
 
 	if err != nil {
 		t.Fatal(err)
@@ -261,10 +261,10 @@ func TestSomethingElseIsNotARequest(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := request.Read(text); err == nil || !strings.Contains(err.Error(), "can't be read as a zip archive") {
+	if _, err := userrequest.Read(text); err == nil || !strings.Contains(err.Error(), "can't be read as a zip archive") {
 		t.Errorf("a text file: %v", err)
 	}
-	if _, err := request.Read(folder); err == nil || !strings.Contains(err.Error(), "can't be read as a zip archive") {
+	if _, err := userrequest.Read(folder); err == nil || !strings.Contains(err.Error(), "can't be read as a zip archive") {
 		t.Errorf("a folder: %v", err)
 	}
 }

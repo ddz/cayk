@@ -69,7 +69,9 @@
     with subtest("init --tpm has the TPM generate the authority's key"):
         made = machine.succeed("cayk ca init --tpm")
         key = machine.succeed("cayk ca public-key --tpm").split()
-        assert key[0] == "ecdsa-sha2-nistp256", key
+        # On the strongest curve the TPM has, which is the software
+        # TPM's to say.
+        assert key[0] in ("ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521"), key
         assert key[1] in made, made
         assert machine.succeed(f"stat -c %a {AUTHORITY}/ca-key.pem").strip() == "600"
         fingerprint = machine.succeed("cayk ca public-key --tpm | ssh-keygen -lf -").split()[1]
@@ -115,7 +117,7 @@
         said = machine.succeed(
             f"cayk ca sign --tpm --tpm-ca {MAKER} -I machine.example.com -n machine,machine.example.com -V +1d {REQUEST}"
         )
-        assert f"Authority: ecdsa-sha2-nistp256 {fingerprint} (this host's TPM)" in said, said
+        assert f"Authority: {key[0]} {fingerprint} (this host's TPM)" in said, said
         assert f"Ledger: {LEDGER}" in said, said
         assert f"only the request's TPM opens, is {WRAPPED}" in said, said
         listed = certificate()

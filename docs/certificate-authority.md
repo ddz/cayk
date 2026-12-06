@@ -12,18 +12,29 @@ cayk ca public-key [options]
 cayk ca init [options]
 ```
 
-A request is a zip archive, of one of two kinds, which `cayk ca` tells
-apart by what is in it:
+A request is a zip archive, of one of three kinds, which `cayk ca`
+tells apart by what is in it:
 
-| | A user's request | A host's request |
-| --- | --- | --- |
-| Made by | The Cayk app, on a Mac | `cayk host`, on the host |
-| The key is in | A YubiKey's PIV slot | The host's TPM, which generated it |
-| Archive | `yubikey-<serial>-<slot>.zip` | `host-<name>.zip` |
-| Vouched for by | Yubico, and Apple for Cayk | The TPM's maker |
-| The certificate is | A user's, by which a person signs in | A host's, by which a host shows who it is |
-| It comes back | As `-cert.pub`, beside the request | Wrapped, so that only that TPM opens it |
-| Signed again | Refused: a request is single-use | Allowed: that renews the certificate |
+| | The Cayk app's request | `cayk user`'s request | A host's request |
+| --- | --- | --- | --- |
+| Made by | The Cayk app, on a Mac | `cayk user`, at a terminal | `cayk host`, on the host |
+| The key is in | A YubiKey's PIV slot | A YubiKey's slot 9A | The host's TPM, which generated it |
+| Archive | `yubikey-<serial>-<slot>.zip` | `yubikey-<serial>-9A.zip` | `host-<name>.zip` |
+| Vouched for by | Yubico, and Apple for Cayk | Yubico | The TPM's maker |
+| The certificate is | A user's, by which a person signs in | A user's | A host's, by which a host shows who it is |
+| It comes back | As `-cert.pub`, beside the request | Wrapped, so that only that YubiKey opens it | Wrapped, so that only that TPM opens it |
+| Signed again | Refused: a request is single-use | Refused | Allowed: that renews the certificate |
+
+The first two are a user's request, and differ by the App Attest file
+that only the app's holds. [cayk user](cayk-user.md) describes the
+request that command makes and the wrapped certificate that answers it.
+
+`cayk user --tpm` makes a fourth, for a user's key in the TPM of the
+machine they work at: a host's request in all but its name,
+`tpm-<user>-<host>.zip`, which is part of what the TPM certified. It is
+verified as a host's is and answered as one is, wrapped for the TPM,
+but with a user's certificate. [A key in a
+TPM](cayk-user.md#a-key-in-a-tpm) describes it.
 
 [Host certificate requests](host-certificate-request.md) describes a
 host's request, how `cayk ca` verifies one, and what differs when it
@@ -77,7 +88,8 @@ Then it:
    keep the key: whoever has the PIN can manage the YubiKey.
 2. Sets a random PIN of 6 digits and a random PUK of 8.
 3. Generates a P-384 key in slot 9C (Digital Signature) that asks for
-   the PIN and a touch for every signature.
+   the PIN and a touch for every signature. P-384 is the strongest
+   curve a YubiKey has an ECDSA key on.
 4. Has the YubiKey attest the key, and saves the attestation as
    `ca-attestation.pem` in the authority's folder, beside the ledger,
    which it checks it can write to before it erases anything: the
@@ -112,9 +124,17 @@ place of a YubiKey:
 cayk ca init --tpm
 ```
 
-The TPM generates an ECDSA key on P-256 that it will not load anywhere
-but in itself, as it does [a host's
-key](host-certificate-request.md#the-host-key), and `cayk ca` keeps
+The TPM generates an ECDSA key that it will not load anywhere but in
+itself, as it does [a host's
+key](host-certificate-request.md#the-host-key), on the strongest curve
+it has of P-521, P-384 and P-256. `init --tpm` asks the TPM which
+curves it has, and which hashes, since a key on P-384 signs with
+SHA-384 and one on P-521 with SHA-512. Many TPMs have P-256 alone.
+A host's key and a user's in a TPM go no further than P-384: they
+sign far more often than an authority's and are replaced sooner.
+What `init --tpm` prints begins with the key's type, as in
+`ecdsa-sha2-nistp384`, which says which it chose. A key that is there
+already is left as it is. `cayk ca` keeps `cayk ca` keeps
 what the TPM gives out of it as `tpm/ca-key.pem` in its store, which
 only root reads. `init --tpm` erases nothing and asks nothing, and
 refuses when that file is there already. `cayk ca sign --tpm` and `cayk
@@ -168,6 +188,12 @@ certificate's serial number:
    that key. So that copy of Cayk read the attestation from the
    YubiKey.
 
+A request from `cayk user` has only the first of the three: it has no
+App Attest file. `cayk ca` says so, checks that the key is on P-256 or
+P-384, which a certificate can be wrapped for, and accepts it.
+`--require-app-attest` refuses it, for an authority that signs only
+what the Cayk app asks for.
+
 It accepts `caykd`, Cayk's background service, as this repository
 builds it, App ID `TBB7ALYZ7D.org.theta44.cayk.daemon`, in Apple's
 production environment. It trusts Apple's App Attestation Root CA and
@@ -178,6 +204,7 @@ four Yubico PIV attestation authorities, all in
 | --- | --- |
 | `--app-id` | The App ID of the `caykd` to accept a user's request from |
 | `--allow-development` | Accept a user's request with an App Attest key from Apple's development environment |
+| `--require-app-attest` | Refuse a user's request with no App Attest file, as one from `cayk user` is |
 | `--apple-root` | A PEM file of the root to trust for a user's request, in place of the pinned one |
 | `--yubico-ca` | A PEM file of the PIV attestation authorities to trust for a user's request, in place of the pinned ones. May be repeated |
 | `--tpm-ca` | A PEM file of the TPM makers' authorities to trust for a host's request. May be repeated |
@@ -190,7 +217,9 @@ since expired, which is usual and is not a failure.
 ## Signing a request
 
 `cayk ca sign` verifies each request and then signs a certificate for
-its key, a user's for a user's request and a host's for a host's:
+its key, a user's for a user's request and a host's for a host's. A
+TPM's request is a user's when its name begins `tpm-`, as `cayk user
+--tpm` names one, and a host's otherwise:
 
 ```bash
 cayk ca sign -I alice@example.com -n alice -V +52w yubikey-12345678-9A.zip
@@ -201,7 +230,9 @@ YubiKey's PIN if the slot wants one, waits for a touch if the slot wants
 that, and writes `yubikey-12345678-9A-cert.pub` beside the request. A
 host's certificate is written only wrapped, as `host-<name>-cert.zip`.
 See [Signing a request](host-certificate-request.md#signing-a-request)
-in the host's document.
+in the host's document. So is the certificate for a request from `cayk
+user`, as `yubikey-<serial>-9A-cert.zip`: see [The wrapped
+certificate](cayk-user.md#the-wrapped-certificate).
 
 What goes in the certificate is said with the letters `ssh-keygen(1)`
 has for it, before the requests. Several requests can be signed in one
@@ -226,7 +257,7 @@ Its other options:
 | `--device` | The serial number of the authority's YubiKey, when several are connected, as for `ykman` |
 | `--tpm` | The authority's key is in this host's TPM, not on a YubiKey |
 | `--store` | The folder `cayk ca` keeps its ledgers in |
-| `--app-id`, `--allow-development`, `--apple-root`, `--yubico-ca`, `--tpm-ca` | Which requests are accepted, as for `cayk ca verify` |
+| `--app-id`, `--allow-development`, `--require-app-attest`, `--apple-root`, `--yubico-ca`, `--tpm-ca` | Which requests are accepted, as for `cayk ca verify` |
 
 ## The ledger
 
@@ -269,11 +300,14 @@ useful only to whoever holds the YubiKey and can satisfy its PIN and
 touch policies.
 
 A host's request may be signed again, which is how its certificate is
-renewed. Its certificate is of use only to the TPM that opens it.
+renewed, and so may a user's for a key in a TPM. Its certificate is of
+use only to the TPM that opens it.
 
 ## What a request does not prove
 
-Of a user's:
+Of a user's from the Cayk app, and see [What a request does not
+prove](cayk-user.md#what-a-request-does-not-prove) for one from `cayk
+user`:
 
 - **Who the user is.** App Attest identifies an install of Cayk on a
   Mac, not a person. The CA decides the principals.

@@ -9,8 +9,8 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/ddz/cayk/internal/ca/requesttest"
 	"github.com/ddz/cayk/internal/hostrequest/hostrequesttest"
+	"github.com/ddz/cayk/internal/userrequest/userrequesttest"
 )
 
 const hostName = "web1.example.com"
@@ -176,7 +176,7 @@ func TestAUsersAndAHostsRequestAreSignedInOneRun(t *testing.T) {
 	folder := t.TempDir()
 	host := hostrequesttest.Make(t, hostName)
 	archive := host.Write(t, folder)
-	yubiKey := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	yubiKey := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 
 	run := command(t, authorityKey(t), append(trusting(folder), "--tpm-ca", filepath.Join(folder, "tpm-maker.pem"), "-I", "both", "-n", "both", yubiKey, archive)...)
 
@@ -213,5 +213,71 @@ func TestVerifyPrintsWhatAHostsRequestAttests(t *testing.T) {
 		if !strings.Contains(run.out.String(), want) {
 			t.Errorf("the output lacks %q:\n%s", want, run.out.String())
 		}
+	}
+}
+
+// A user's request for a key in a TPM, as cayk user --tpm makes one, is
+// answered with a user's certificate, wrapped as a host's is.
+func TestSignWrapsAUsersCertificateForTheirTPM(t *testing.T) {
+	folder := t.TempDir()
+	machine := hostrequesttest.MakeUser(t, "laptop", "alice@laptop")
+	archive := machine.Write(t, folder)
+	key := authorityKey(t)
+	arguments := []string{"sign", "--tpm-ca", filepath.Join(folder, "tpm-maker.pem"), "--store", folder, "-I", "alice@example.com", "-n", "alice", archive}
+
+	run := command(t, key, arguments...)
+
+	if run.status != 0 {
+		t.Fatalf("status %d: %s", run.status, run.err.String())
+	}
+	if !strings.Contains(run.out.String(), "User, by their own word: alice@laptop") || strings.Contains(run.out.String(), "Host, by its own word") {
+		t.Errorf("the output does not say whose request it is:\n%s", run.out.String())
+	}
+	contents, err := machine.Open(filepath.Join(folder, "tpm-laptop-cert.zip"))
+	if err != nil {
+		t.Fatalf("the machine does not open the wrapped certificate: %v", err)
+	}
+	parsed, comment, _, _, err := ssh.ParseAuthorizedKey(contents)
+	if err != nil {
+		t.Fatalf("what was wrapped is not a key: %v", err)
+	}
+	certificate, isCertificate := parsed.(*ssh.Certificate)
+	if !isCertificate || certificate.CertType != ssh.UserCert {
+		t.Fatalf("what was wrapped is not a user's certificate")
+	}
+	if !bytes.Equal(certificate.Key.Marshal(), machine.HostKey.Marshal()) || comment != "alice@laptop" {
+		t.Errorf("the certificate is for another key, or has the comment %q", comment)
+	}
+	// It permits what a user's certificate does unless told
+	// otherwise, which a host's has none of.
+	if _, permits := certificate.Extensions["permit-pty"]; !permits {
+		t.Errorf("the certificate permits %v", certificate.Extensions)
+	}
+	ledger, err := os.ReadFile(ledgerIn(folder))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(ledger), `"user":"alice@laptop"`) || strings.Contains(string(ledger), `"host":`) {
+		t.Errorf("the ledger does not record a user's request: %s", ledger)
+	}
+
+	// It has no App Attest file, and is refused where one is
+	// required.
+	if run := command(t, key, append([]string{"sign", "--require-app-attest"}, arguments[1:]...)...); run.status == 0 || !strings.Contains(run.err.String(), "it has no App Attest file") {
+		t.Errorf("with --require-app-attest: status %d: %s", run.status, run.err.String())
+	}
+}
+
+// Whose key a request is for is part of what its TPM certified.
+func TestARequestRenamedFromAHostsToAUsersIsRefused(t *testing.T) {
+	folder := t.TempDir()
+	host := hostrequesttest.Make(t, hostName)
+	host.Request.Name = "tpm-" + hostName
+	archive := host.Write(t, folder)
+
+	run := command(t, authorityKey(t), hostSignArguments(folder, archive)...)
+
+	if run.status == 0 || !strings.Contains(run.err.String(), "for a request of another name") {
+		t.Errorf("status %d: %s", run.status, run.err.String())
 	}
 }

@@ -1,6 +1,8 @@
 // Package hostrequest is the certificate request a host makes for an
 // SSH host key in its TPM, and the wrapped certificate a certificate
-// authority answers it with.
+// authority answers it with. A user's request for a key in a TPM, which
+// cayk user --tpm makes, is the same but for its name and what it is
+// certified as.
 //
 // A request is five files in a zip archive: the SSH public key, the
 // certificate of the TPM's endorsement key, the public areas of the
@@ -10,8 +12,9 @@
 // can turn into the key that decrypts it.
 // docs/host-certificate-request.md describes both.
 //
-// cayk host makes requests and opens wrapped certificates. Verify and
-// Wrap are the authority's half.
+// cayk host and cayk user --tpm make requests and open wrapped
+// certificates, with tpmattest. Verify and Wrap are the authority's
+// half.
 package hostrequest
 
 import (
@@ -54,6 +57,8 @@ const (
 	// What the certification's qualifying data is a hash of, before
 	// the public key file.
 	qualifyingContext = "cayk-request-v1"
+	// The same for a user's request.
+	userQualifyingContext = "cayk-user-request-v1"
 	// The additional data the certificate is encrypted with.
 	wrapContext = "cayk-certificate-v1"
 )
@@ -95,12 +100,41 @@ type WrappedCertificate struct {
 	Certificate []byte
 }
 
-// QualifyingData is what a request's certification carries as its
+// What a request's name starts with says whose key it is for: a
+// host's, as in "host-web1", or a user's, as in "tpm-alice-laptop", which is
+// a key in the TPM of the machine a user works at. The authority signs
+// a host's certificate for the one and a user's for the other.
+const (
+	HostPrefix = "host-"
+	UserPrefix = "tpm-"
+)
+
+// ForUser says whether the request is for a user's key, by its name.
+func (request *Request) ForUser() bool {
+	return strings.HasPrefix(request.Name, UserPrefix)
+}
+
+// QualifyingData is what the request's certification carries as its
 // qualifying data, which ties it to the public key file and so to the
-// host name in that file's comment.
+// comment in it, and to whose key the request says it is for: a
+// request that is renamed from a host's to a user's, or back, is no
+// longer the one its TPM certified.
+func (request *Request) QualifyingData() []byte {
+	if request.ForUser() {
+		return qualifyingData(userQualifyingContext, request.PublicKey)
+	}
+	return QualifyingData(request.PublicKey)
+}
+
+// QualifyingData is the qualifying data of a host's request with the
+// given public key file.
 func QualifyingData(publicKeyFile []byte) []byte {
+	return qualifyingData(qualifyingContext, publicKeyFile)
+}
+
+func qualifyingData(context string, publicKeyFile []byte) []byte {
 	hash := sha256.New()
-	hash.Write([]byte(qualifyingContext))
+	hash.Write([]byte(context))
 	hash.Write([]byte{0})
 	hash.Write(publicKeyFile)
 	return hash.Sum(nil)

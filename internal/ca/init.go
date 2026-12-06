@@ -36,8 +36,12 @@ type card interface {
 	Close() error
 }
 
-// The authority's key: P-384, which YubiKeys have had since the YubiKey
-// 4, asking for the PIN and a touch for every signature.
+// The authority's key: P-384, asking for the PIN and a touch for every
+// signature. That is the strongest curve a YubiKey's PIV application
+// has an ECDSA key on, and every YubiKey that can be an authority has
+// it: it came with the YubiKey 4, as attestation did, which init
+// takes. So there is nothing to ask the YubiKey, where the TPM is
+// asked which curves it has.
 var authorityKeyOptions = piv.Key{
 	Algorithm:   piv.AlgorithmEC384,
 	PINPolicy:   piv.PINPolicyAlways,

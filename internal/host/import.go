@@ -7,11 +7,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/google/go-tpm/tpm2/transport"
 	"golang.org/x/crypto/ssh"
 
 	"github.com/ddz/cayk/internal/cli"
 	"github.com/ddz/cayk/internal/hostrequest"
+	"github.com/ddz/cayk/internal/tpmattest"
 )
 
 func (program program) importCertificate(arguments []string) error {
@@ -46,7 +46,7 @@ func (program program) importCertificate(arguments []string) error {
 		return err
 	}
 	defer tpm.Close()
-	contents, err := open(tpm, wrapped)
+	contents, err := tpmattest.Open(tpm, wrapped)
 	if err != nil {
 		return fmt.Errorf("%s: %v", location, err)
 	}
@@ -73,37 +73,6 @@ func (program program) importCertificate(arguments []string) error {
 	fmt.Fprintf(program.out, "Saved, still wrapped, as %s and %s\n", store.credentialFile(), store.certificateFile())
 	fmt.Fprintln(program.out, "cayk host agent opens it for sshd when it next starts.")
 	return nil
-}
-
-// open has the TPM open a wrapped certificate, and returns the
-// certificate as the authority wrote its file. The TPM does that only
-// if the certificate was wrapped for its endorsement key and for the
-// attestation key it makes beside it.
-func open(tpm transport.TPM, wrapped *hostrequest.WrappedCertificate) ([]byte, error) {
-	idObject, secret, err := hostrequest.SplitCredential(wrapped.Credential)
-	if err != nil {
-		return nil, err
-	}
-	// The credential says which endorsement key it was made for.
-	kind := eccEndorsement
-	if len(secret) == rsaSecretSize {
-		kind = rsaEndorsement
-	}
-	endorsement, err := endorsementKey(tpm, kind)
-	if err != nil {
-		return nil, err
-	}
-	defer endorsement.Flush(tpm)
-	attestation, err := attestationKey(tpm)
-	if err != nil {
-		return nil, err
-	}
-	defer attestation.Flush(tpm)
-	key, err := activate(tpm, endorsement, attestation, idObject, secret)
-	if err != nil {
-		return nil, fmt.Errorf("the certificate was not wrapped for this TPM, which did not open it: %v", err)
-	}
-	return hostrequest.OpenCertificate(key, wrapped.Certificate)
 }
 
 func readPublicKey(path string) (ssh.PublicKey, error) {

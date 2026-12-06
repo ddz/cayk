@@ -46,6 +46,9 @@ type Facts struct {
 	// it.
 	PublicKey ssh.PublicKey
 	Comment   string
+	// User says that the request is for a user's key, and not a
+	// host's, by its own word.
+	User bool
 	// Endorsement is the endorsement key's certificate, and
 	// EndorsementFingerprint names its key, which is the TPM's for
 	// as long as the TPM lasts.
@@ -144,7 +147,11 @@ func PublicArea(file []byte, what string) (*tpm2.TPMTPublic, error) {
 // certificate is given out only as Wrap makes it, which a TPM opens
 // only if it holds both keys.
 func Verify(request *Request, options Options) (*Facts, error) {
-	facts := &Facts{}
+	facts := &Facts{User: request.ForUser()}
+	what := "host key"
+	if facts.User {
+		what = "user's key"
+	}
 
 	// The public key, which is what the authority signs.
 	key, comment, _, rest, err := ssh.ParseAuthorizedKey(request.PublicKey)
@@ -262,10 +269,10 @@ func Verify(request *Request, options Options) (*Facts, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the certification can't be read: %v", err)
 	}
-	if !bytes.Equal(attest.ExtraData.Buffer, QualifyingData(request.PublicKey)) {
-		return nil, errors.New("the certification was made for another public key file")
+	if !bytes.Equal(attest.ExtraData.Buffer, request.QualifyingData()) {
+		return nil, errors.New("the certification was made for another public key file, or for a request of another name")
 	}
-	hostKey, err := PublicArea(request.Key, "host key's public area")
+	hostKey, err := PublicArea(request.Key, what+"'s public area")
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +281,7 @@ func Verify(request *Request, options Options) (*Facts, error) {
 		return nil, err
 	}
 	if !bytes.Equal(certified.Name.Buffer, hostName.Buffer) {
-		return nil, errors.New("the certification is of another key than the host key's public area")
+		return nil, fmt.Errorf("the certification is of another key than the %s's public area", what)
 	}
 	facts.Clock, facts.ResetCount, facts.RestartCount = attest.ClockInfo.Clock, attest.ClockInfo.ResetCount, attest.ClockInfo.RestartCount
 	facts.FirmwareVersion = attest.FirmwareVersion
@@ -284,18 +291,18 @@ func Verify(request *Request, options Options) (*Facts, error) {
 	attributes = hostKey.ObjectAttributes
 	switch {
 	case !attributes.FixedTPM || !attributes.FixedParent:
-		return nil, errors.New("the host key can be moved out of its TPM")
+		return nil, fmt.Errorf("the %s can be moved out of its TPM", what)
 	case !attributes.SensitiveDataOrigin:
-		return nil, errors.New("the host key was not generated in its TPM")
+		return nil, fmt.Errorf("the %s was not generated in its TPM", what)
 	case !attributes.SignEncrypt:
-		return nil, errors.New("the host key does not sign")
+		return nil, fmt.Errorf("the %s does not sign", what)
 	}
 	fromTPM, err := SSHPublicKey(hostKey)
 	if err != nil {
-		return nil, fmt.Errorf("the host key's public area holds no key SSH can use: %v", err)
+		return nil, fmt.Errorf("the %s's public area holds no key SSH can use: %v", what, err)
 	}
 	if !bytes.Equal(fromTPM.Marshal(), key.Marshal()) {
-		return nil, errors.New("the public key is not the key in the host key's public area")
+		return nil, fmt.Errorf("the public key is not the key in the %s's public area", what)
 	}
 	return facts, nil
 }

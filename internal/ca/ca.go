@@ -4,13 +4,13 @@
 // It verifies a request, a user's or a host's, and signs an SSH
 // certificate for its public key with the key in PIV slot 9C of a
 // YubiKey, or one in the host's TPM. docs/certificate-authority.md
-// describes it, and docs/host-certificate-request.md a host's request.
+// describes it, docs/cayk-user.md the request cayk user
+// makes, and docs/host-certificate-request.md a host's.
 package ca
 
 import (
 	"crypto/rand"
 	"crypto/x509"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -21,12 +21,12 @@ import (
 	"github.com/google/go-tpm/tpm2/transport"
 	"github.com/google/go-tpm/tpm2/transport/linuxtpm"
 	"golang.org/x/crypto/ssh"
-	"golang.org/x/term"
 
-	"github.com/ddz/cayk/internal/ca/request"
 	"github.com/ddz/cayk/internal/certs"
 	"github.com/ddz/cayk/internal/cli"
+	"github.com/ddz/cayk/internal/pivkey"
 	"github.com/ddz/cayk/internal/tpmkey"
+	"github.com/ddz/cayk/internal/userrequest"
 )
 
 const usage = `cayk ca is a certificate authority for Cayk's certificate requests.
@@ -43,12 +43,17 @@ const usage = `cayk ca is a certificate authority for Cayk's certificate request
       with a new key in slot 9C. With --tpm, have this host's TPM
       generate an authority's key, which erases nothing.
 
-A request is a zip archive, of one of two kinds, which ca tells apart
-by what is in it:
+A request is a zip archive, of one of three kinds, which ca tells
+apart by what is in it:
 
   A user's, yubikey-<serial>-<slot>.zip, which the Cayk app saves on a
       Mac for a key in a YubiKey's PIV slot. Its certificate is a
       user's, saved beside it, ending -cert.pub.
+  A user's, yubikey-<serial>-9A.zip, which cayk user request saves for
+      the key in slot 9A. It has Yubico's word for the key and no App
+      Attest file, and --require-app-attest refuses it. Its certificate
+      is a user's, saved wrapped, as yubikey-<serial>-9A-cert.zip, so
+      that only that YubiKey opens it.
   A host's, host-<name>.zip, which cayk host request saves for a host
       key in a TPM. sign then needs --tpm-ca for the TPM makers'
       authorities that are trusted. Its certificate is a host's, saved
@@ -104,11 +109,11 @@ func Run(arguments []string) int {
 		err: os.Stderr,
 		now: time.Now,
 		openAuthority: func(serial uint32) (*authority, error) {
-			return openPIVAuthority(serial, askPIN)
+			return openPIVAuthority(serial, pivkey.AskPIN)
 		},
 		openTPM: func() (transport.TPMCloser, error) { return linuxtpm.Open(tpmkey.Device) },
 		openCard: func(serial uint32) (card, uint32, error) {
-			key, serial, err := openYubiKey(serial)
+			key, serial, err := pivkey.Open(serial)
 			if err != nil {
 				return nil, 0, err
 			}
@@ -161,6 +166,7 @@ func tpmFlag(flags *flag.FlagSet) *bool {
 type trust struct {
 	appID            string
 	allowDevelopment bool
+	requireAppAttest bool
 	yubicoCAs        paths
 	appleRoot        string
 	tpmCAs           paths
@@ -176,16 +182,18 @@ func (paths *paths) Set(path string) error {
 }
 
 func (trust *trust) register(flags *flag.FlagSet) {
-	flags.StringVar(&trust.appID, "app-id", request.DefaultAppID, "the App ID of the caykd to accept a user's request from")
+	flags.StringVar(&trust.appID, "app-id", userrequest.DefaultAppID, "the App ID of the caykd to accept a user's request from")
 	flags.BoolVar(&trust.allowDevelopment, "allow-development", false, "accept a user's request with an App Attest key from Apple's development environment")
+	flags.BoolVar(&trust.requireAppAttest, "require-app-attest", false, "refuse a user's request with no App Attest file, as one from cayk user is")
 	flags.Var(&trust.yubicoCAs, "yubico-ca", "trust the PIV attestation authorities in this PEM `file` for a user's request, in place of the pinned ones; may be repeated")
 	flags.StringVar(&trust.appleRoot, "apple-root", "", "trust the root in this PEM `file` for a user's request, in place of the pinned Apple App Attestation Root CA")
 	flags.Var(&trust.tpmCAs, "tpm-ca", "trust the TPM makers' authorities in this PEM `file` for a host's request, of which none is pinned; may be repeated")
 }
 
-func (trust *trust) options(now time.Time) (request.Options, error) {
-	options := request.DefaultOptions()
+func (trust *trust) options(now time.Time) (userrequest.Options, error) {
+	options := userrequest.DefaultOptions()
 	options.AppID, options.AllowDevelopment, options.Now = trust.appID, trust.allowDevelopment, now
+	options.RequireAppAttest = trust.requireAppAttest
 	read := func(path string) ([]*x509.Certificate, error) {
 		contents, err := os.ReadFile(path)
 		if err != nil {
@@ -222,16 +230,16 @@ func (trust *trust) options(now time.Time) (request.Options, error) {
 
 // verified reads and verifies the request at location, printing what it
 // attests.
-func (program program) verified(location string, trust *trust) (*request.Files, *request.Facts, error) {
+func (program program) verified(location string, trust *trust) (*userrequest.Files, *userrequest.Facts, error) {
 	options, err := trust.options(program.now())
 	if err != nil {
 		return nil, nil, err
 	}
-	files, err := request.Read(location)
+	files, err := userrequest.Read(location)
 	if err != nil {
 		return nil, nil, err
 	}
-	facts, err := request.Verify(files, options)
+	facts, err := userrequest.Verify(files, options)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s is refused: %v", location, err)
 	}
@@ -273,25 +281,4 @@ func (program program) publicKey(arguments []string) error {
 	line := strings.TrimSuffix(string(ssh.MarshalAuthorizedKey(authority.signer.PublicKey())), "\n")
 	fmt.Fprintf(program.out, "%s Cayk CA (%s)\n", line, authority.name)
 	return nil
-}
-
-// askPIN reads the PIN from the terminal, without showing it. It is
-// given to the YubiKey and kept nowhere.
-func askPIN(serial uint32) (string, error) {
-	terminal, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-	if err != nil {
-		return "", errors.New("there is no terminal to ask for the PIN on")
-	}
-	defer terminal.Close()
-	fmt.Fprintf(terminal, "PIN for YubiKey %d: ", serial)
-	pin, err := term.ReadPassword(int(terminal.Fd()))
-	fmt.Fprintln(terminal)
-	if err != nil {
-		return "", err
-	}
-	// An empty PIN would still cost one of the tries.
-	if len(pin) == 0 {
-		return "", errors.New("no PIN was entered")
-	}
-	return string(pin), nil
 }

@@ -61,8 +61,8 @@ func Primary(tpm transport.TPM, hierarchy tpm2.TPMHandle, template tpm2.TPMTPubl
 	return &Key{Handle: created.ObjectHandle, Name: created.Name, Public: public}, nil
 }
 
-// Template is the key's: ECDSA on P-256, which signs and does nothing
-// else, and which the TPM made and won't let go of. Its authorization
+// Template is the key's, on P-256, which Preferred and Strongest
+// change the curve of: ECDSA, which signs and does nothing else, and which the TPM made and won't let go of. Its authorization
 // is empty, since it must be reached unattended: what keeps others from
 // it is who can read its file and open the TPM.
 var Template = tpm2.TPMTPublic{
@@ -186,10 +186,109 @@ func (key *Stored) SSHKey() (ssh.PublicKey, error) {
 	return sshKey, nil
 }
 
-// Create has the TPM generate a key, and returns it as the TPM gives it
-// out: its public area, and its private area wrapped so that only this
-// TPM can load it.
+// A strength is a curve a key may be on, with the hash its signatures
+// are made with, which is the one SSH has for a key on that curve.
+type strength struct {
+	curve tpm2.TPMECCCurve
+	hash  tpm2.TPMAlgID
+}
+
+// The curves SSH has ECDSA keys on, the strongest first.
+var strengths = []strength{
+	{tpm2.TPMECCNistP521, tpm2.TPMAlgSHA512},
+	{tpm2.TPMECCNistP384, tpm2.TPMAlgSHA384},
+	{tpm2.TPMECCNistP256, tpm2.TPMAlgSHA256},
+}
+
+// has says whether a TPM has what a capability lists: a curve among
+// its curves, or an algorithm among its algorithms. It asks from the
+// one that is sought, so the first that is listed is that one or none
+// is.
+func has(tpm transport.TPM, capability tpm2.TPMCap, property uint32) (bool, error) {
+	listed, err := tpm2.GetCapability{Capability: capability, Property: property, PropertyCount: 1}.Execute(tpm)
+	if err != nil {
+		return false, err
+	}
+	switch capability {
+	case tpm2.TPMCapECCCurves:
+		curves, err := listed.CapabilityData.Data.ECCCurves()
+		if err != nil {
+			return false, err
+		}
+		return len(curves.ECCCurves) != 0 && uint32(curves.ECCCurves[0]) == property, nil
+	default:
+		algorithms, err := listed.CapabilityData.Data.Algorithms()
+		if err != nil {
+			return false, err
+		}
+		return len(algorithms.AlgProperties) != 0 && uint32(algorithms.AlgProperties[0].Alg) == property, nil
+	}
+}
+
+// Strongest is the template of a key as Template has it, on the
+// strongest curve this TPM has of those SSH has ECDSA keys on: P-521,
+// P-384 or P-256, with the hash that goes with each, which the TPM
+// must have too. A TPM has P-256 or it is not a TPM 2.0, and many have
+// no other. It is for a key that outlasts what it signs and signs
+// seldom, as an authority's does.
+func Strongest(tpm transport.TPM) (tpm2.TPMTPublic, error) {
+	return strongest(strengths, func(capability tpm2.TPMCap, property uint32) (bool, error) {
+		return has(tpm, capability, property)
+	})
+}
+
+// Preferred is the template of a key that signs often and is
+// replaced sooner, as a host's and a user's are: on P-384 where the
+// TPM has it, and on P-256 otherwise. P-521 costs more for each
+// signature than such a key is worth.
+func Preferred(tpm transport.TPM) (tpm2.TPMTPublic, error) {
+	return strongest(strengths[1:], func(capability tpm2.TPMCap, property uint32) (bool, error) {
+		return has(tpm, capability, property)
+	})
+}
+
+// strongest is the template on the first of the strengths that a TPM
+// has, which has what has says it does.
+func strongest(strengths []strength, has func(capability tpm2.TPMCap, property uint32) (bool, error)) (tpm2.TPMTPublic, error) {
+	for _, strength := range strengths {
+		curve, err := has(tpm2.TPMCapECCCurves, uint32(strength.curve))
+		if err != nil {
+			return tpm2.TPMTPublic{}, fmt.Errorf("the TPM did not say which curves it has: %v", err)
+		}
+		hash, err := has(tpm2.TPMCapAlgs, uint32(strength.hash))
+		if err != nil {
+			return tpm2.TPMTPublic{}, fmt.Errorf("the TPM did not say which hashes it has: %v", err)
+		}
+		if !curve || !hash {
+			continue
+		}
+		template := Template
+		template.Parameters = tpm2.NewTPMUPublicParms(tpm2.TPMAlgECC, &tpm2.TPMSECCParms{
+			Scheme: tpm2.TPMTECCScheme{
+				Scheme:  tpm2.TPMAlgECDSA,
+				Details: tpm2.NewTPMUAsymScheme(tpm2.TPMAlgECDSA, &tpm2.TPMSSigSchemeECDSA{HashAlg: strength.hash}),
+			},
+			CurveID: strength.curve,
+		})
+		return template, nil
+	}
+	return tpm2.TPMTPublic{}, errors.New("the TPM has none of the curves P-256, P-384 and P-521 with its hash")
+}
+
+// Create has the TPM generate a key on the curve Preferred has, and
+// returns it as the TPM gives it out: its public area, and its private
+// area wrapped so that only this TPM can load it.
 func Create(tpm transport.TPM) (*Stored, error) {
+	template, err := Preferred(tpm)
+	if err != nil {
+		return nil, err
+	}
+	return CreateFrom(tpm, template)
+}
+
+// CreateFrom has the TPM generate a key from a template, as Create
+// does from Template.
+func CreateFrom(tpm transport.TPM, template tpm2.TPMTPublic) (*Stored, error) {
 	storage, err := StorageKey(tpm)
 	if err != nil {
 		return nil, err
@@ -197,7 +296,7 @@ func Create(tpm transport.TPM) (*Stored, error) {
 	defer storage.Flush(tpm)
 	created, err := tpm2.Create{
 		ParentHandle: tpm2.AuthHandle{Handle: storage.Handle, Name: storage.Name, Auth: tpm2.PasswordAuth(nil)},
-		InPublic:     tpm2.New2B(Template),
+		InPublic:     tpm2.New2B(template),
 	}.Execute(tpm)
 	if err != nil {
 		return nil, fmt.Errorf("the TPM did not generate a key: %v", err)
@@ -242,8 +341,8 @@ type signer struct {
 
 func (signer *signer) Public() crypto.PublicKey { return signer.public }
 
-// Sign has the key sign a SHA-256 digest, and returns the ECDSA
-// signature as crypto.Signer has one.
+// Sign has the key sign a digest, made with the hash of the key's own
+// scheme, and returns the ECDSA signature as crypto.Signer has one.
 func (signer *signer) Sign(_ io.Reader, digest []byte, _ crypto.SignerOpts) ([]byte, error) {
 	signer.lock.Lock()
 	defer signer.lock.Unlock()

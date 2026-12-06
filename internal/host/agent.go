@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"net"
 	"os"
 	"path/filepath"
@@ -15,6 +14,8 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/ddz/cayk/internal/cli"
+	"github.com/ddz/cayk/internal/sshagent"
+	"github.com/ddz/cayk/internal/tpmattest"
 	"github.com/ddz/cayk/internal/tpmkey"
 )
 
@@ -33,8 +34,6 @@ const socketName = "host-agent.sock"
 // A keyAgent is an SSH agent that holds the host key, loaded in the
 // TPM, and nothing else.
 type keyAgent struct{ signer ssh.Signer }
-
-var errOnlySigns = errors.New("this agent only signs with the host key")
 
 func (keys *keyAgent) List() ([]*agent.Key, error) {
 	public := keys.signer.PublicKey()
@@ -64,35 +63,6 @@ func (keys *keyAgent) Extension(string, []byte) ([]byte, error) {
 	return nil, agent.ErrExtensionUnsupported
 }
 
-// listen makes the agent's socket, which only its owner connects to.
-// A socket that was left there by an agent that is gone is replaced.
-func listen(path string) (net.Listener, error) {
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return nil, err
-	}
-	if info, err := os.Stat(path); err == nil {
-		if info.Mode()&os.ModeSocket == 0 {
-			return nil, fmt.Errorf("%s is there already, and is not a socket", path)
-		}
-		if answering, err := net.Dial("unix", path); err == nil {
-			answering.Close()
-			return nil, fmt.Errorf("another agent is answering on %s", path)
-		}
-		if err := os.Remove(path); err != nil {
-			return nil, err
-		}
-	}
-	listener, err := net.Listen("unix", path)
-	if err != nil {
-		return nil, err
-	}
-	if err := os.Chmod(path, 0o600); err != nil {
-		listener.Close()
-		return nil, err
-	}
-	return listener, nil
-}
-
 func (program program) agent(arguments []string) error {
 	flags := program.flags("agent", "[options]")
 	store := storeFlag(flags)
@@ -107,7 +77,7 @@ func (program program) agent(arguments []string) error {
 		return err
 	}
 	if strings.ContainsAny(runtime, "\"\n\r") {
-		return cli.Usagef("--directory names a path sshd's configuration can't hold: %q", runtime)
+		return errDirectory(runtime)
 	}
 	socket := filepath.Join(runtime, socketName)
 	stored, err := store.key()
@@ -129,13 +99,13 @@ func (program program) agent(arguments []string) error {
 	// So what is wrong with the certificate is said, in the
 	// directives too, and is not a failure.
 	var without string
-	certificate, err := openCertificate(tpm, store, sshKey)
+	certificate, parsed, err := openCertificate(tpm, store, sshKey)
 	switch {
 	case errors.Is(err, errNoCertificate):
-		without = "No certificate has been imported for the host key."
+		without = noteNoCertificate()
 	case err != nil:
-		without = "The certificate that was imported is not offered: " + strings.ReplaceAll(err.Error(), "\n", " ")
-		fmt.Fprintf(program.err, "cayk host: %v\n", err)
+		without = noteCertificateNotOffered(err)
+		program.printCertificateNotOffered(err)
 	}
 
 	// The key stays loaded for as long as the agent runs, so that a
@@ -149,34 +119,27 @@ func (program program) agent(arguments []string) error {
 	defer release()
 	keys := &keyAgent{signer: signer}
 
-	listener, err := listen(socket)
+	listener, err := sshagent.Listen(socket, 0o755)
 	if err != nil {
-		return fmt.Errorf("the agent can't answer on %s: %v", socket, err)
+		return errCantAnswer(socket, err)
 	}
 	defer listener.Close()
-	go func() {
-		for {
-			connection, err := listener.Accept()
-			if err != nil {
-				return
-			}
-			go func() {
-				defer connection.Close()
-				agent.ServeAgent(keys, connection)
-			}()
-		}
-	}()
+	go sshagent.Serve(listener, keys)
 
 	// sshd is told of the agent only once it answers.
 	if err := configureSSHD(runtime, sshKey, certificate, without); err != nil {
 		return err
 	}
 	if err := notifyReady(); err != nil {
-		return fmt.Errorf("systemd can't be told that the agent is answering: %v", err)
+		return errCantNotify(err)
 	}
-	fmt.Fprintf(program.out, "Agent for the host key %s %s\n", sshKey.Type(), ssh.FingerprintSHA256(sshKey))
-	fmt.Fprintf(program.out, "Answering on %s\n", socket)
-	fmt.Fprintf(program.out, "sshd's configuration includes %s\n", filepath.Join(runtime, directivesName))
+	program.printStore(store.folder)
+	program.printKey(sshKey)
+	if parsed != nil {
+		program.printCertificate(parsed)
+	}
+	program.printSocket(socket)
+	program.printSSHDConfiguration(filepath.Join(runtime, directivesName))
 	program.wait()
 	return nil
 }
@@ -184,23 +147,24 @@ func (program program) agent(arguments []string) error {
 // openCertificate has the TPM open the wrapped certificate in the
 // store, and returns the certificate for the host key as the authority
 // wrote its file.
-func openCertificate(tpm transport.TPM, store *store, hostKey ssh.PublicKey) ([]byte, error) {
+func openCertificate(tpm transport.TPM, store *store, hostKey ssh.PublicKey) ([]byte, *ssh.Certificate, error) {
 	wrapped, err := store.certificate()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// The certificate is kept wrapped, so the TPM opens it each
 	// time.
-	contents, err := open(tpm, wrapped)
+	contents, err := tpmattest.Open(tpm, wrapped)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	// It was checked when it was imported, and has since had time
 	// to expire.
-	if _, err := hostCertificate(contents, hostKey, nil); err != nil {
-		return nil, fmt.Errorf("the certificate is refused: %v", err)
+	certificate, err := hostCertificate(contents, hostKey, nil)
+	if err != nil {
+		return nil, nil, errCertificateRefused(err)
 	}
-	return contents, nil
+	return contents, certificate, nil
 }
 
 // notifyReady tells systemd, when it started the agent as a service of

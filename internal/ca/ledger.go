@@ -24,7 +24,7 @@ type ledger struct {
 	path string
 }
 
-// An entry is one signed request, a YubiKey's or a host's.
+// An entry is one signed request, a YubiKey's or a TPM's.
 type entry struct {
 	Time      time.Time `json:"time"`
 	PublicKey string    `json:"publicKey"`
@@ -35,14 +35,17 @@ type entry struct {
 	YubiKeySerial     uint64 `json:"yubiKeySerial,omitempty"`
 	Slot              string `json:"slot,omitempty"`
 	// AppAttestKeyID names the Mac whose Cayk made the request, and
-	// AppAttestCounter orders that Mac's requests.
+	// AppAttestCounter orders that Mac's requests. A request from
+	// cayk user has neither.
 	AppAttestKeyID   string `json:"appAttestKeyId,omitempty"`
 	AppAttestCounter uint32 `json:"appAttestCounter,omitempty"`
 
-	// What a host's request attests. Host is the host's name by its
-	// own word, EndorsementKey names its TPM, and TPMClock orders
-	// that TPM's requests.
+	// What a TPM's request attests. Host is the host's name by its
+	// own word, or User the user's for a request from cayk user
+	// --tpm. EndorsementKey names the TPM, and TPMClock orders that
+	// TPM's requests.
 	Host           string    `json:"host,omitempty"`
+	User           string    `json:"user,omitempty"`
 	EndorsementKey string    `json:"endorsementKey,omitempty"`
 	TPMClock       *tpmClock `json:"tpmClock,omitempty"`
 

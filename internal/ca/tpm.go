@@ -107,7 +107,13 @@ func (program program) initTPM(store string) error {
 		return fmt.Errorf("the TPM at %s can't be opened, which takes root or the group the device belongs to: %v", tpmkey.Device, err)
 	}
 	defer tpm.Close()
-	stored, err := tpmkey.Create(tpm)
+	// An authority's key outlasts what it signs, so it is on the
+	// strongest curve this TPM has.
+	template, err := tpmkey.Strongest(tpm)
+	if err != nil {
+		return err
+	}
+	stored, err := tpmkey.CreateFrom(tpm, template)
 	if err != nil {
 		return err
 	}

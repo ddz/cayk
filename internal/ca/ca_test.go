@@ -18,7 +18,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
-	"github.com/ddz/cayk/internal/ca/requesttest"
+	"github.com/ddz/cayk/internal/userrequest/userrequesttest"
 )
 
 // A run of the command with a key in memory standing in for the
@@ -115,7 +115,7 @@ func TestSignSignsWithTheAuthoritysKey(t *testing.T) {
 	for name, key := range map[string]crypto.Signer{"ECDSA": authorityKey(t), "RSA": rsaKey, "Ed25519": ed25519Key} {
 		t.Run(name, func(t *testing.T) {
 			folder := t.TempDir()
-			made := requesttest.Make(t, requesttest.Spec{})
+			made := userrequesttest.Make(t, userrequesttest.Spec{})
 			archive := made.Write(t, folder)
 
 			run := command(t, key, signArguments(folder, archive, "-V", "+2d", "-O", "no-pty")...)
@@ -171,7 +171,7 @@ func TestSSHKeygenReadsTheCertificate(t *testing.T) {
 		t.Skip("ssh-keygen is not on the path")
 	}
 	folder := t.TempDir()
-	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 	if run := command(t, authorityKey(t), signArguments(folder, archive, "-V", "+2d", "-O", "no-pty", "-O", "force-command=/bin/date")...); run.status != 0 {
 		t.Fatalf("status %d: %s", run.status, run.err.String())
 	}
@@ -195,7 +195,7 @@ func TestSSHKeygenReadsTheCertificate(t *testing.T) {
 // no -V it has no end.
 func TestSignAddsNothingThatWasNotAskedFor(t *testing.T) {
 	folder := t.TempDir()
-	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 
 	run := command(t, authorityKey(t), append(trusting(folder), "-I", "anyone", "-n", "anyone", archive)...)
 
@@ -219,7 +219,7 @@ func TestCertificatesAreNumberedInTheOrderTheyAreSigned(t *testing.T) {
 	ledger := ledgerIn(store)
 	sign := func() uint64 {
 		folder := t.TempDir()
-		archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+		archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 		run := command(t, key, append(trusting(folder), "--store", store, "-I", "alice", "-n", "alice", archive)...)
 		if run.status != 0 {
 			t.Fatalf("status %d: %s", run.status, run.err.String())
@@ -247,7 +247,7 @@ func TestCertificatesAreNumberedInTheOrderTheyAreSigned(t *testing.T) {
 
 func TestTheSameRequestTwiceInOneRunIsRefused(t *testing.T) {
 	folder, other := t.TempDir(), t.TempDir()
-	first := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	first := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 	second := filepath.Join(other, filepath.Base(first))
 	contents, _ := os.ReadFile(first)
 	if err := os.WriteFile(second, contents, 0o600); err != nil {
@@ -263,7 +263,7 @@ func TestTheSameRequestTwiceInOneRunIsRefused(t *testing.T) {
 
 func TestARequestIsSignedOnce(t *testing.T) {
 	folder := t.TempDir()
-	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 	key := authorityKey(t)
 	if first := command(t, key, signArguments(folder, archive)...); first.status != 0 {
 		t.Fatalf("the first time: %s", first.err.String())
@@ -285,7 +285,7 @@ func TestARequestIsSignedOnce(t *testing.T) {
 
 func TestTheLedgerRecordsWhatWasSigned(t *testing.T) {
 	folder := t.TempDir()
-	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 
 	if run := command(t, authorityKey(t), signArguments(folder, archive, "-V", "+1d")...); run.status != 0 {
 		t.Fatal(run.err.String())
@@ -311,7 +311,7 @@ func TestTheLedgerRecordsWhatWasSigned(t *testing.T) {
 
 func TestALedgerThatCannotBeReadSignsNothing(t *testing.T) {
 	folder := t.TempDir()
-	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 	if err := os.Mkdir(filepath.Dir(ledgerIn(folder)), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestALedgerThatCannotBeReadSignsNothing(t *testing.T) {
 
 func TestARefusedRequestIsNotSigned(t *testing.T) {
 	folder := t.TempDir()
-	archive := requesttest.Make(t, requesttest.Spec{Development: true}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{Development: true}).Write(t, folder)
 
 	run := command(t, authorityKey(t), signArguments(folder, archive)...)
 
@@ -347,7 +347,7 @@ func TestARefusedRequestIsNotSigned(t *testing.T) {
 
 func TestSignRefusesACommandLineItCannotActOn(t *testing.T) {
 	folder := t.TempDir()
-	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 	for name, arguments := range map[string][]string{
 		"no request":          append(trusting(folder), "-I", "alice", "-n", "alice"),
 		"no identity":         append(trusting(folder), "-n", "alice", archive),
@@ -417,7 +417,7 @@ func TestOptionsSayWhatACertificatePermits(t *testing.T) {
 
 func TestVerifyPrintsWhatARequestAttestsAndSignsNothing(t *testing.T) {
 	folder := t.TempDir()
-	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 
 	run := command(t, authorityKey(t), "verify",
 		"-yubico-ca", filepath.Join(folder, "yubico-ca.pem"), "-apple-root", filepath.Join(folder, "apple-root.pem"), archive)
@@ -454,7 +454,7 @@ func TestPublicKeyPrintsTheAuthoritysKey(t *testing.T) {
 func TestSignKeepsTheLedgerOfTheAuthoritysYubiKey(t *testing.T) {
 	folder, store := t.TempDir(), t.TempDir()
 	t.Setenv("CAYK_CA_STORE", store)
-	archive := requesttest.Make(t, requesttest.Spec{}).Write(t, folder)
+	archive := userrequesttest.Make(t, userrequesttest.Spec{}).Write(t, folder)
 
 	run := command(t, authorityKey(t), "sign",
 		"--yubico-ca", filepath.Join(folder, "yubico-ca.pem"), "--apple-root", filepath.Join(folder, "apple-root.pem"), "-I", "alice", "-n", "alice", archive)

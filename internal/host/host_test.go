@@ -27,6 +27,8 @@ import (
 	"golang.org/x/crypto/ssh/agent"
 
 	"github.com/ddz/cayk/internal/hostrequest"
+	"github.com/ddz/cayk/internal/tpmattest"
+	"github.com/ddz/cayk/internal/tpmattest/tpmattesttest"
 	"github.com/ddz/cayk/internal/tpmkey"
 )
 
@@ -69,21 +71,8 @@ func newHost(t *testing.T) *host {
 	host.data = filepath.Join(host.folder, "store")
 
 	// The maker, whose authority certifies endorsement keys.
-	host.makerKey, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	check(t, err)
-	template := &x509.Certificate{
-		SerialNumber:          big.NewInt(1),
-		Subject:               pkix.Name{CommonName: "Made-up TPM Maker Root"},
-		NotBefore:             time.Now().Add(-time.Hour),
-		NotAfter:              time.Now().Add(time.Hour),
-		IsCA:                  true,
-		BasicConstraintsValid: true,
-		KeyUsage:              x509.KeyUsageCertSign,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, template, template, &host.makerKey.PublicKey, host.makerKey)
-	check(t, err)
-	host.maker, err = x509.ParseCertificate(der)
-	check(t, err)
+	maker := tpmattesttest.NewMaker(t)
+	host.maker, host.makerKey = maker.Certificate, maker.Key
 
 	return host
 }
@@ -128,60 +117,17 @@ func softwareKey(key *ecdsa.PublicKey, fixed bool) tpm2.TPMTPublic {
 
 // certifyEndorsement has the maker certify the TPM's endorsement key of
 // a kind, and returns the certificate.
-func (host *host) certifyEndorsement(kind *endorsementKind) *x509.Certificate {
+func (host *host) certifyEndorsement(kind *tpmattest.EndorsementKind) *x509.Certificate {
 	host.t.Helper()
-	endorsement, err := endorsementKey(host.tpm, kind)
-	check(host.t, err)
-	defer endorsement.Flush(host.tpm)
-	key, err := tpm2.Pub(*endorsement.Public)
-	check(host.t, err)
-	template := &x509.Certificate{
-		SerialNumber: big.NewInt(0x5eed),
-		Subject:      pkix.Name{CommonName: "Made-up TPM"},
-		NotBefore:    time.Now().Add(-time.Hour),
-		NotAfter:     time.Now().Add(time.Hour),
-		KeyUsage:     x509.KeyUsageKeyEncipherment,
-	}
-	der, err := x509.CreateCertificate(rand.Reader, template, host.maker, key, host.makerKey)
-	check(host.t, err)
-	certificate, err := x509.ParseCertificate(der)
-	check(host.t, err)
-	return certificate
+	maker := &tpmattesttest.Maker{Certificate: host.maker, Key: host.makerKey}
+	return maker.Certify(host.t, host.tpm, kind)
 }
 
 // store keeps a certificate in the TPM where its maker would, in an
 // index larger than it.
 func (host *host) store(index tpm2.TPMHandle, certificate *x509.Certificate) {
 	host.t.Helper()
-	public := tpm2.TPMSNVPublic{
-		NVIndex: index,
-		NameAlg: tpm2.TPMAlgSHA256,
-		Attributes: tpm2.TPMANV{
-			OwnerWrite: true,
-			OwnerRead:  true,
-			AuthRead:   true,
-			NoDA:       true,
-			NT:         tpm2.TPMNTOrdinary,
-		},
-		DataSize: uint16(len(certificate.Raw) + 40),
-	}
-	_, err := tpm2.NVDefineSpace{
-		AuthHandle: tpm2.TPMRHOwner,
-		PublicInfo: tpm2.New2B(public),
-	}.Execute(host.tpm)
-	check(host.t, err)
-	name, err := tpm2.NVName(&public)
-	check(host.t, err)
-	contents := append(append([]byte{}, certificate.Raw...), bytes.Repeat([]byte{0xff}, 40)...)
-	for offset := 0; offset < len(contents); offset += nvChunk {
-		_, err := tpm2.NVWrite{
-			AuthHandle: tpm2.AuthHandle{Handle: tpm2.TPMRHOwner, Auth: tpm2.PasswordAuth(nil)},
-			NVIndex:    tpm2.NamedHandle{Handle: index, Name: *name},
-			Data:       tpm2.TPM2BMaxNVBuffer{Buffer: contents[offset:min(offset+nvChunk, len(contents))]},
-			Offset:     uint16(offset),
-		}.Execute(host.tpm)
-		check(host.t, err)
-	}
+	tpmattesttest.Store(host.t, host.tpm, index, certificate)
 }
 
 // run runs cayk host on the host, with its store, and returns its exit
@@ -205,7 +151,8 @@ func (host *host) run(arguments ...string) int {
 // offered has the TPM open the certificate that was imported, as the
 // agent does for sshd when it starts.
 func (host *host) offered() ([]byte, error) {
-	return openCertificate(host.tpm, &store{host.data}, host.hostKey)
+	contents, _, err := openCertificate(host.tpm, &store{host.data}, host.hostKey)
+	return contents, err
 }
 
 // nothingLoaded checks that whatever a run loaded, it let go of.
@@ -304,7 +251,7 @@ func check(t *testing.T, err error) {
 
 func TestGenerateRequestAndImport(t *testing.T) {
 	host := newHost(t)
-	host.store(eccEndorsement.certificate, host.certifyEndorsement(eccEndorsement))
+	host.store(tpmattest.ECCEndorsement.Certificate, host.certifyEndorsement(tpmattest.ECCEndorsement))
 
 	// Before there is a key, every command says how to get one.
 	for _, command := range []string{"public-key", "agent", "request"} {
@@ -319,7 +266,7 @@ func TestGenerateRequestAndImport(t *testing.T) {
 	if info.Mode().Perm() != 0o600 {
 		t.Errorf("the host key's file has mode %o", info.Mode().Perm())
 	}
-	if host.hostKey.Type() != ssh.KeyAlgoECDSA256 {
+	if host.hostKey.Type() != ssh.KeyAlgoECDSA384 {
 		t.Errorf("the host key is a %s", host.hostKey.Type())
 	}
 	if _, err := host.offered(); !errors.Is(err, errNoCertificate) || !strings.Contains(err.Error(), "cayk host import saves") {
@@ -413,7 +360,7 @@ func TestTheStoreIsWhereTheEnvironmentSays(t *testing.T) {
 // certificate goes with it.
 func TestGenerateReplacesOnlyWhenTold(t *testing.T) {
 	host := newHostWithKey(t)
-	host.store(eccEndorsement.certificate, host.certifyEndorsement(eccEndorsement))
+	host.store(tpmattest.ECCEndorsement.Certificate, host.certifyEndorsement(tpmattest.ECCEndorsement))
 	first := host.hostKey
 	authority := newAuthority(t, host.maker)
 	wrapped := authority.wrapFor(host.request(), authority.certificate(first, ssh.HostCert))
@@ -538,7 +485,7 @@ func TestAgentSignsWithTheHostKey(t *testing.T) {
 func TestEndorsementCertificateFromFile(t *testing.T) {
 	host := newHostWithKey(t)
 	certificateFile := filepath.Join(host.folder, "ek.pem")
-	certificate := host.certifyEndorsement(rsaEndorsement)
+	certificate := host.certifyEndorsement(tpmattest.RSAEndorsement)
 	check(t, os.WriteFile(certificateFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certificate.Raw}), 0o644))
 
 	if status := host.run("request"); status != 1 || !strings.Contains(host.err.String(), "--ek-cert must name one") {
@@ -581,7 +528,7 @@ func TestEndorsementCertificateForAnotherTPM(t *testing.T) {
 // that key is, but its wrapped certificate is never opened.
 func TestForgedAttestationKey(t *testing.T) {
 	host := newHostWithKey(t)
-	host.store(eccEndorsement.certificate, host.certifyEndorsement(eccEndorsement))
+	host.store(tpmattest.ECCEndorsement.Certificate, host.certifyEndorsement(tpmattest.ECCEndorsement))
 	location := host.request()
 	request, err := hostrequest.Read(location)
 	check(t, err)
@@ -590,7 +537,7 @@ func TestForgedAttestationKey(t *testing.T) {
 	// software, said to be too.
 	forger, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	check(t, err)
-	attestation := attestationTemplate
+	attestation := tpmattest.AttestationTemplate
 	attestation.Unique = eccPoint(&forger.PublicKey)
 	stolen, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	check(t, err)
@@ -650,7 +597,7 @@ func forge(t *testing.T, signer *ecdsa.PrivateKey, certified *tpm2.TPMTPublic, q
 
 func TestVerifyRefuses(t *testing.T) {
 	host := newHostWithKey(t)
-	host.store(eccEndorsement.certificate, host.certifyEndorsement(eccEndorsement))
+	host.store(tpmattest.ECCEndorsement.Certificate, host.certifyEndorsement(tpmattest.ECCEndorsement))
 	location := host.request()
 	authority := newAuthority(t, host.maker)
 
@@ -688,12 +635,12 @@ func TestVerifyRefuses(t *testing.T) {
 			request.Certification[20] ^= 1
 		}, "not signed by the attestation key"},
 		{"an attestation key that signs anything", func(request *hostrequest.Request, _ *hostrequest.Options) {
-			public := attestationTemplate
+			public := tpmattest.AttestationTemplate
 			public.ObjectAttributes.Restricted = false
 			request.Attestation = tpm2.Marshal(tpm2.New2B(public))
 		}, "the attestation key is not restricted"},
 		{"an attestation key that can leave", func(request *hostrequest.Request, _ *hostrequest.Options) {
-			public := attestationTemplate
+			public := tpmattest.AttestationTemplate
 			public.ObjectAttributes.FixedTPM = false
 			request.Attestation = tpm2.Marshal(tpm2.New2B(public))
 		}, "the attestation key is not fixedTPM"},
@@ -734,7 +681,7 @@ func anotherMaker(t *testing.T) *x509.Certificate {
 // refuses it.
 func TestHostKeyThatCanLeave(t *testing.T) {
 	host := newHost(t)
-	host.store(eccEndorsement.certificate, host.certifyEndorsement(eccEndorsement))
+	host.store(tpmattest.ECCEndorsement.Certificate, host.certifyEndorsement(tpmattest.ECCEndorsement))
 	storage, err := tpmkey.StorageKey(host.tpm)
 	check(t, err)
 	template := tpmkey.Template
@@ -760,7 +707,7 @@ func TestHostKeyThatCanLeave(t *testing.T) {
 
 func TestRequestFailures(t *testing.T) {
 	host := newHostWithKey(t)
-	host.store(eccEndorsement.certificate, host.certifyEndorsement(eccEndorsement))
+	host.store(tpmattest.ECCEndorsement.Certificate, host.certifyEndorsement(tpmattest.ECCEndorsement))
 
 	if status := host.run("request", "--name", "../web1"); status != 2 {
 		t.Errorf("request with a name that is a path ended with %d", status)
@@ -790,7 +737,7 @@ func TestRequestFailures(t *testing.T) {
 
 func TestImportRefusesCertificate(t *testing.T) {
 	host := newHostWithKey(t)
-	host.store(eccEndorsement.certificate, host.certifyEndorsement(eccEndorsement))
+	host.store(tpmattest.ECCEndorsement.Certificate, host.certifyEndorsement(tpmattest.ECCEndorsement))
 	location := host.request()
 	authority := newAuthority(t, host.maker)
 	impostor := newAuthority(t, host.maker)

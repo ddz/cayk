@@ -46,7 +46,8 @@ in
     def host_key(machine, options=""):
         """The host key in the TPM, as cayk host has it."""
         key = machine.succeed(f"cayk host public-key {options}").split()
-        assert key[0] == "ecdsa-sha2-nistp256", key
+        # On P-384 where the software TPM has it.
+        assert key[0] in ("ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384"), key
         return (key[0], key[1])
 
     start_all()

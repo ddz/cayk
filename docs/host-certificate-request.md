@@ -56,8 +56,11 @@ Generate the host key:
 cayk host generate
 ```
 
-The TPM makes an ECDSA key on P-256 that signs and does nothing else,
-and that it will not load anywhere but in itself. `cayk host` keeps what
+The TPM makes an ECDSA key that signs and does nothing else, and that
+it will not load anywhere but in itself. The key is on P-384 where the
+TPM has that curve and SHA-384, and on P-256 otherwise, which every
+TPM has: `generate` asks the TPM. A key that is there already stays on
+the curve it was made on. `cayk host` keeps what
 the TPM gives out of it in `/var/lib/cayk/host/host-key.pem`, which only
 root reads. See [The host key](#the-host-key). `generate` refuses when
 there is a key already, unless `--replace` is given. That makes another
@@ -276,6 +279,12 @@ compression:
 The certification's qualifying data is the SHA-256 of the ASCII text
 `cayk-request-v1`, a zero byte, and the public key file, byte for byte.
 So the host's name in that file cannot be changed on the way.
+
+[`cayk user --tpm`](cayk-user.md#a-key-in-a-tpm) makes the same five
+files for a user's key in a TPM, named `tpm-<user>-<host>` in place of
+`host-<name>`, and the CA answers that request with a user's
+certificate. Its qualifying data begins `cayk-user-request-v1`, so
+neither kind of request can be renamed as the other.
 
 ## Verifying a request
 

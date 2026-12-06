@@ -18,15 +18,17 @@ import (
 )
 
 // A host request is the one cayk host makes for a host key in a TPM,
-// which docs/host-certificate-request.md describes. It is signed as a
+// which docs/host-certificate-request.md describes. cayk user --tpm
+// makes the same for a user's key in a TPM, named as a user's, and
+// that one is answered with a user's certificate, wrapped the same. It is signed as a
 // user's request is, but its certificate is a host's and is given out
 // only wrapped,
 // so that the request's TPM alone opens it: nothing in the request
 // shows that its keys are in that TPM, and that it opens the wrapped
 // certificate is what does.
 
-// isHostRequest tells a host's request from a user's by the
-// endorsement key's certificate that only a host's holds.
+// isHostRequest tells a TPM's request from a YubiKey's by the
+// endorsement key's certificate that only a TPM's holds.
 func isHostRequest(location string) bool {
 	archive, err := zip.OpenReader(location)
 	if err != nil {
@@ -88,6 +90,11 @@ func (program program) verifiedHost(location string, trust *trust) (*hostrequest
 	if err != nil {
 		return nil, nil, fmt.Errorf("%s is refused: %v", location, err)
 	}
+	// A user's request from a TPM has no App Attest file, as one
+	// from a YubiKey by cayk user has none.
+	if facts.User && trust.requireAppAttest {
+		return nil, nil, fmt.Errorf("%s is refused: it has no App Attest file, which is required: the Cayk app did not make it", location)
+	}
 	printHostFacts(program.out, facts)
 	return request, facts, nil
 }
@@ -95,7 +102,12 @@ func (program program) verifiedHost(location string, trust *trust) (*hostrequest
 func printHostFacts(out io.Writer, facts *hostrequest.Facts) {
 	fmt.Fprintln(out, "TPM attestation")
 	fmt.Fprintf(out, "  Public key: %s %s\n", facts.PublicKey.Type(), ssh.FingerprintSHA256(facts.PublicKey))
-	if facts.Comment != "" {
+	switch {
+	case facts.User:
+		// A user's request is said to be one whatever its comment,
+		// since the certificate it is answered with is a user's.
+		fmt.Fprintf(out, "  User, by their own word: %s\n", facts.Comment)
+	case facts.Comment != "":
 		fmt.Fprintf(out, "  Host, by its own word: %s\n", facts.Comment)
 	}
 	fmt.Fprintf(out, "  Endorsement key: %s\n", facts.EndorsementFingerprint)

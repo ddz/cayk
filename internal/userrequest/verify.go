@@ -1,32 +1,22 @@
-// Package request reads and verifies a Cayk user certificate request,
-// offline.
-//
-// A request is the three files the Cayk app puts in a zip archive: an
-// SSH public key, the YubiKey's attestation of it, and an App Attest
-// assertion over that attestation. docs/certificate-authority.md says
-// what is checked here. The format is described with the app that
-// makes it.
-package request
+package userrequest
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/sha256"
 	"crypto/x509"
-	"encoding/asn1"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"math/big"
 	"strings"
 	"time"
 
 	"github.com/fxamacker/cbor/v2"
 	"golang.org/x/crypto/ssh"
 
-	"github.com/ddz/cayk/internal/archive"
 	"github.com/ddz/cayk/internal/certs"
 )
 
@@ -49,37 +39,6 @@ var (
 	touchPolicies = map[byte]string{1: "never", 2: "always", 3: "cached"}
 )
 
-// Files are a request's three files, as they were read.
-type Files struct {
-	// Name is the public key file's name without ".pub", as in
-	// "yubikey-12345678-9A".
-	Name        string
-	PublicKey   []byte
-	Attestation []byte
-	AppAttest   []byte
-}
-
-// Read reads a request from the zip archive at location.
-func Read(location string) (*Files, error) {
-	files, err := archive.Read(location)
-	if err != nil {
-		return nil, err
-	}
-	request := &Files{}
-	name, contents, err := archive.Only(files, "public key (.pub)", ".pub")
-	if err != nil {
-		return nil, err
-	}
-	request.Name, request.PublicKey = strings.TrimSuffix(name, ".pub"), contents
-	if _, request.Attestation, err = archive.Only(files, "attestation (-attestation.pem)", "-attestation.pem"); err != nil {
-		return nil, err
-	}
-	if _, request.AppAttest, err = archive.Only(files, "App Attest file (-appattest.json)", "-appattest.json"); err != nil {
-		return nil, err
-	}
-	return request, nil
-}
-
 // Options say what a request must chain to and which Cayk may have made
 // it.
 type Options struct {
@@ -88,6 +47,9 @@ type Options struct {
 	// AllowDevelopment accepts an App Attest key from Apple's
 	// development environment.
 	AllowDevelopment bool
+	// RequireAppAttest refuses a request with no App Attest file, as
+	// one from cayk user is.
+	RequireAppAttest bool
 	// YubicoAuthorities sign the certificate from a YubiKey's slot
 	// F9.
 	YubicoAuthorities []*x509.Certificate
@@ -145,7 +107,14 @@ type Facts struct {
 	// number, in upper-case hex. A YubiKey gives every attestation
 	// a new one: recording it refuses a replay.
 	AttestationSerial string
+	// attested is the key as the attestation certificate holds it,
+	// which a certificate is wrapped for.
+	attested crypto.PublicKey
 
+	// AppAttested is whether the request holds an App Attest file,
+	// which one from the Cayk app does and one from cayk user does
+	// not. What follows is of that file.
+	AppAttested bool
 	AppID       string
 	Environment string
 	// KeyID is the App Attest key's identifier, in base64.
@@ -178,6 +147,11 @@ func (facts *Facts) Print(out io.Writer) {
 	fmt.Fprintf(out, "  Touch policy: %s\n", facts.TouchPolicy)
 	fmt.Fprintf(out, "  Attestation certificate serial: %s\n", facts.AttestationSerial)
 	fmt.Fprintln(out, "App Attest")
+	if !facts.AppAttested {
+		fmt.Fprintln(out, "  None: the request is cayk user's, with Yubico's word for the key and nobody's for what made the request")
+		fmt.Fprintln(out, "  Note: its certificate is given out only wrapped, so that the YubiKey alone opens it")
+		return
+	}
 	fmt.Fprintf(out, "  App Attest key certificate: %s to %s\n",
 		facts.KeyCertificateNotBefore.UTC().Format(layout), facts.KeyCertificateNotAfter.UTC().Format(layout))
 	if facts.KeyCertificateExpired {
@@ -195,9 +169,21 @@ func Verify(files *Files, options Options) (*Facts, error) {
 	if err := verifyYubiKey(files, options, facts); err != nil {
 		return nil, err
 	}
+	if files.AppAttest == nil {
+		if options.RequireAppAttest {
+			return nil, errors.New("it has no App Attest file, which is required: the Cayk app did not make it")
+		}
+		// Its certificate will be wrapped, so the key must be one
+		// that can be wrapped for.
+		if _, err := recipient(facts.attested); err != nil {
+			return nil, err
+		}
+		return facts, nil
+	}
 	if err := verifyAppAttest(files, options, facts); err != nil {
 		return nil, err
 	}
+	facts.AppAttested = true
 	return facts, nil
 }
 
@@ -271,27 +257,19 @@ func verifyYubiKey(files *Files, options Options, facts *Facts) error {
 	if !bytes.Equal(attested.Marshal(), key.Marshal()) {
 		return errors.New("the attestation is for a different key from the public key file")
 	}
-	facts.PublicKey, facts.Comment = key, comment
+	facts.PublicKey, facts.Comment, facts.attested = key, comment, slot.PublicKey
 
-	serial := extension(slot, yubicoExtensions+".7")
-	policy := extension(slot, yubicoExtensions+".8")
-	if serial == nil || policy == nil {
-		return errors.New("the attestation lacks Yubico's serial number or policy extension")
+	read, err := readSlot(slot)
+	if err != nil {
+		return err
 	}
-	var number *big.Int
-	if rest, err := asn1.Unmarshal(serial, &number); err != nil || len(rest) != 0 || !number.IsUint64() {
-		return errors.New("the serial number extension is malformed")
-	}
-	if len(policy) != 2 {
-		return errors.New("the policy extension is malformed")
-	}
-	facts.YubiKeySerial = number.Uint64()
+	facts.YubiKeySerial = read.YubiKeySerial
 	if firmware := extension(slot, yubicoExtensions+".3"); len(firmware) == 3 {
 		facts.Firmware = fmt.Sprintf("%d.%d.%d", firmware[0], firmware[1], firmware[2])
 	}
 	facts.Slot = slot.Subject.String()
-	facts.PINPolicy = policyName(pinPolicies, policy[0])
-	facts.TouchPolicy = policyName(touchPolicies, policy[1])
+	facts.PINPolicy = policyName(pinPolicies, read.PINPolicy)
+	facts.TouchPolicy = policyName(touchPolicies, read.TouchPolicy)
 	facts.AttestationSerial = fmt.Sprintf("%X", slot.SerialNumber)
 	return nil
 }

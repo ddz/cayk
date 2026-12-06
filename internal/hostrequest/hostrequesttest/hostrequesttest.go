@@ -38,7 +38,7 @@ import (
 // makes.
 type Host struct {
 	// Name is the host's name, and the request is named "host-" and
-	// that.
+	// that, or "tpm-" and that for a user's.
 	Name string
 	// Maker is the root that certifies the TPM's endorsement key.
 	Maker *x509.Certificate
@@ -102,6 +102,18 @@ func eccKey(key *ecdsa.PublicKey, restricted bool) tpm2.TPMTPublic {
 // maker certifies, and its request.
 func Make(t testing.TB, name string) *Host {
 	t.Helper()
+	return makeRequest(t, name, hostrequest.HostPrefix, name)
+}
+
+// MakeUser makes a machine of a name whose TPM has a user's key, as
+// cayk user --tpm has one, and the user's request, with a comment.
+func MakeUser(t testing.TB, name, comment string) *Host {
+	t.Helper()
+	return makeRequest(t, name, hostrequest.UserPrefix, comment)
+}
+
+func makeRequest(t testing.TB, name, prefix, comment string) *Host {
+	t.Helper()
 	host := &Host{Name: name}
 
 	makerKey := must[*ecdsa.PrivateKey](t)(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
@@ -134,14 +146,15 @@ func Make(t testing.TB, name string) *Host {
 	hostKey := must[*ecdsa.PrivateKey](t)(ecdsa.GenerateKey(elliptic.P256(), rand.Reader))
 	hostPublic := eccKey(&hostKey.PublicKey, false)
 	host.HostKey = must[ssh.PublicKey](t)(ssh.NewPublicKey(&hostKey.PublicKey))
-	publicKey := append(bytes.TrimSuffix(ssh.MarshalAuthorizedKey(host.HostKey), []byte("\n")), " "+name+"\n"...)
+	publicKey := append(bytes.TrimSuffix(ssh.MarshalAuthorizedKey(host.HostKey), []byte("\n")), " "+comment+"\n"...)
+	host.Request = &hostrequest.Request{Name: prefix + name, PublicKey: publicKey}
 
 	// The certification, as TPM2_Certify makes one.
 	hostName := must[*tpm2.TPM2BName](t)(tpm2.ObjectName(&hostPublic))
 	attest := tpm2.Marshal(tpm2.TPMSAttest{
 		Magic:           tpm2.TPMGeneratedValue,
 		Type:            tpm2.TPMSTAttestCertify,
-		ExtraData:       tpm2.TPM2BData{Buffer: hostrequest.QualifyingData(publicKey)},
+		ExtraData:       tpm2.TPM2BData{Buffer: host.Request.QualifyingData()},
 		ClockInfo:       tpm2.TPMSClockInfo{Clock: 123456, ResetCount: 3, RestartCount: 1},
 		FirmwareVersion: 0x0007003e,
 		Attested:        tpm2.NewTPMUAttest(tpm2.TPMSTAttestCertify, &tpm2.TPMSCertifyInfo{Name: *hostName, QualifiedName: *hostName}),
@@ -152,7 +165,7 @@ func Make(t testing.TB, name string) *Host {
 		t.Fatal(err)
 	}
 	host.Request = &hostrequest.Request{
-		Name:        "host-" + name,
+		Name:        prefix + name,
 		PublicKey:   publicKey,
 		Endorsement: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: endorsement}),
 		Key:         tpm2.Marshal(tpm2.New2B(hostPublic)),

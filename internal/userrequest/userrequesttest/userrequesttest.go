@@ -1,6 +1,6 @@
-// Package requesttest makes certificate requests for tests, with
+// Package userrequesttest makes certificate requests for tests, with
 // authorities of its own standing in for Yubico and Apple.
-package requesttest
+package userrequesttest
 
 import (
 	"archive/zip"
@@ -42,6 +42,9 @@ type Spec struct {
 	// Key is the key in the YubiKey's slot. A P-256 key is made
 	// when it is nil.
 	Key crypto.Signer
+	// NoAppAttest leaves out the App Attest file, as cayk user
+	// does.
+	NoAppAttest bool
 	// KeyCertificateExpired dates Apple's certificate for the App
 	// Attest key from ten days ago for three days, as a request's
 	// is once it is a few days old.
@@ -55,6 +58,8 @@ type Request struct {
 	Attestation []byte
 	AppAttest   []byte
 
+	// YubiKey is the made-up YubiKey that attested the key.
+	YubiKey *YubiKey
 	// YubicoCA and AppleRoot are the made-up authorities, in PEM.
 	YubicoCA  []byte
 	AppleRoot []byte
@@ -126,6 +131,58 @@ func must[Value any](t testing.TB) func(Value, error) Value {
 	}
 }
 
+// Serial is the made-up YubiKey's serial number.
+const Serial = 12345678
+
+// A YubiKey is a made-up one, on firmware 5.7.1, with a key in slot 9A
+// whose PIN policy is once and whose touch policy is cached, and an
+// authority of its own standing in for Yubico.
+type YubiKey struct {
+	t testing.TB
+	// Key is the key in slot 9A.
+	Key crypto.Signer
+	// CA is the made-up Yubico authority, in PEM.
+	CA []byte
+	// F9 is the certificate in slot F9, which signs attestations.
+	F9    *x509.Certificate
+	f9Key *rsa.PrivateKey
+}
+
+// NewYubiKey makes a YubiKey that holds key in slot 9A.
+func NewYubiKey(t testing.TB, key crypto.Signer) *YubiKey {
+	t.Helper()
+	yubico := must[*rsa.PrivateKey](t)(rsa.GenerateKey(rand.Reader, 2048))
+	f9 := must[*rsa.PrivateKey](t)(rsa.GenerateKey(rand.Reader, 2048))
+	return &YubiKey{
+		t:   t,
+		Key: key,
+		CA:  encodePEM(certificate(t, "Made-up Yubico PIV Root", yubico.Public(), "Made-up Yubico PIV Root", yubico, true, usual)),
+		F9: must[*x509.Certificate](t)(x509.ParseCertificate(
+			certificate(t, "Yubico PIV Attestation", f9.Public(), "Made-up Yubico PIV Root", yubico, true, usual))),
+		f9Key: f9,
+	}
+}
+
+// Attest is the YubiKey's attestation of slot 9A, with a serial number
+// of its own each time.
+func (yubiKey *YubiKey) Attest() *x509.Certificate {
+	t := yubiKey.t
+	t.Helper()
+	yubicoExtensions := asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 41482, 3}
+	return must[*x509.Certificate](t)(x509.ParseCertificate(
+		certificate(t, "YubiKey PIV Attestation 9a", yubiKey.Key.Public(), "Yubico PIV Attestation", yubiKey.f9Key, false, usual,
+			extension(append(yubicoExtensions[:8:8], 3), []byte{5, 7, 1}),
+			extension(append(yubicoExtensions[:8:8], 7), must[[]byte](t)(asn1.Marshal(Serial))),
+			extension(append(yubicoExtensions[:8:8], 8), []byte{2, 3}),
+		)))
+}
+
+// AttestationFile is a new attestation as a request holds it: the
+// key's certificate, then the one from slot F9.
+func (yubiKey *YubiKey) AttestationFile() []byte {
+	return append(encodePEM(yubiKey.Attest().Raw), encodePEM(yubiKey.F9.Raw)...)
+}
+
 // Make makes a request for slot 9A of YubiKey 12345678, on firmware
 // 5.7.1, with a PIN policy of once and a touch policy of cached.
 func Make(t testing.TB, spec Spec) *Request {
@@ -138,22 +195,18 @@ func Make(t testing.TB, spec Spec) *Request {
 	}
 	request := &Request{Name: "yubikey-12345678-9A", appID: spec.AppID}
 
-	// Yubico's side: an authority, the certificate in slot F9, and
-	// the slot's attestation.
-	yubico := must[*rsa.PrivateKey](t)(rsa.GenerateKey(rand.Reader, 2048))
-	f9 := must[*rsa.PrivateKey](t)(rsa.GenerateKey(rand.Reader, 2048))
-	yubicoExtensions := asn1.ObjectIdentifier{1, 3, 6, 1, 4, 1, 41482, 3}
-	slot := certificate(t, "YubiKey PIV Attestation 9a", spec.Key.Public(), "Yubico PIV Attestation", f9, false, usual,
-		extension(append(yubicoExtensions[:8:8], 3), []byte{5, 7, 1}),
-		extension(append(yubicoExtensions[:8:8], 7), must[[]byte](t)(asn1.Marshal(12345678))),
-		extension(append(yubicoExtensions[:8:8], 8), []byte{2, 3}),
-	)
-	request.YubicoCA = encodePEM(certificate(t, "Made-up Yubico PIV Root", yubico.Public(), "Made-up Yubico PIV Root", yubico, true, usual))
-	request.Attestation = append(encodePEM(slot),
-		encodePEM(certificate(t, "Yubico PIV Attestation", f9.Public(), "Made-up Yubico PIV Root", yubico, true, usual))...)
+	// Yubico's side: a YubiKey whose authority is made up, and its
+	// attestation of the slot.
+	yubiKey := NewYubiKey(t, spec.Key)
+	request.YubiKey = yubiKey
+	request.YubicoCA = yubiKey.CA
+	request.Attestation = yubiKey.AttestationFile()
 	key := must[ssh.PublicKey](t)(ssh.NewPublicKey(spec.Key.Public()))
 	line := ssh.MarshalAuthorizedKey(key)
 	request.PublicKey = append(line[:len(line)-1], " Authentication 9A (YubiKey 12345678)\n"...)
+	if spec.NoAppAttest {
+		return request
+	}
 
 	// Apple's side: a root, an intermediate, and the App Attest
 	// key's certificate.
@@ -230,6 +283,9 @@ func (request *Request) Write(t testing.TB, folder string) string {
 		request.Name + "-attestation.pem": request.Attestation,
 		request.Name + "-appattest.json":  request.AppAttest,
 	} {
+		if contents == nil {
+			continue
+		}
 		entry := must[io.Writer](t)(writer.CreateHeader(&zip.FileHeader{Name: name, Method: zip.Store}))
 		must[int](t)(entry.Write(contents))
 	}
@@ -240,6 +296,9 @@ func (request *Request) Write(t testing.TB, folder string) string {
 		t.Fatal(err)
 	}
 	for name, contents := range map[string][]byte{"yubico-ca.pem": request.YubicoCA, "apple-root.pem": request.AppleRoot} {
+		if contents == nil {
+			continue
+		}
 		if err := os.WriteFile(filepath.Join(folder, name), contents, 0o600); err != nil {
 			t.Fatal(err)
 		}

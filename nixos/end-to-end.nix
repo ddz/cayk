@@ -26,7 +26,7 @@ in
 
   testScript = ''
     MAKER = "/etc/cayk/tpm-maker.pem"
-    CERTIFICATE = "ecdsa-sha2-nistp256-cert-v01@openssh.com"
+    HOST_KEYS = ("ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384")
 
     def carry(source, target, path):
         """Take a file from one machine to another, as a person would."""
@@ -52,10 +52,18 @@ in
         machine.wait_for_unit("sshd.service")
         machine.wait_for_open_port(22)
 
+    # A host's key is on P-384 where its TPM has it, and the two
+    # machines' TPMs are the same software.
+    kind = authority.succeed("cayk host public-key").split()[0]
+    assert kind in HOST_KEYS, kind
+    CERTIFICATE = kind + "-cert-v01@openssh.com"
+
     with subtest("the TPM generates the authority's key"):
         authority.succeed("cayk ca init --tpm")
         printed = authority.succeed("cayk ca public-key --tpm").split()
-        assert printed[0] == "ecdsa-sha2-nistp256", printed
+        # On the strongest curve the TPM has, which is the software
+        # TPM's to say.
+        assert printed[0] in ("ecdsa-sha2-nistp256", "ecdsa-sha2-nistp384", "ecdsa-sha2-nistp521"), printed
         key = " ".join(printed[:2])
         authority.succeed("test -e /var/lib/cayk/ca/tpm/ca-key.pem")
         # A key that is there is left alone.
